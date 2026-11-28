@@ -39,6 +39,12 @@ export const directGameSections = (
     (sections ?? []).filter((section) => section.bundle_member_id == null),
   );
 
+export const hasSectionRenderCounts = (
+  sections: GameSection[] | null | undefined,
+): boolean => (sections ?? []).some(
+  (section) => sectionRenderCountLabel(section, true) !== null,
+);
+
 // For nonlinear games, `number` is an ordinal within its category, not a
 // global position -- sorting by `number` (as `directGameSections` does)
 // would interleave categories that each restart at 1. Category-grouped
