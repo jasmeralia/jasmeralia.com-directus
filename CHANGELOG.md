@@ -1,5 +1,8 @@
 # Changelog
 
+## [1.0.297] - 2026-11-28
+- Games: add a dark, scrollable line chart of estimated render counts to linear section data.
+
 ## [1.0.296] - 2026-11-27
 - Games: display estimated render counts in smaller, subdued text after section titles.
 

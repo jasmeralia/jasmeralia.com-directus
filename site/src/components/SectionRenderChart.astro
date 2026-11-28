@@ -18,11 +18,11 @@ const plotWidth = width - margin.left - margin.right;
 const plotHeight = height - margin.top - margin.bottom;
 const maxCount = Math.max(...points.map((point) => point.count), 1);
 const tickStep = Math.max(1, Math.ceil(maxCount / 4));
-const topTick = tickStep * Math.ceil(maxCount / tickStep);
+const topTick = tickStep * 4;
 const x = (index: number) => margin.left + (points.length === 1 ? plotWidth / 2 : plotWidth * index / (points.length - 1));
 const y = (count: number) => margin.top + plotHeight - (count / topTick) * plotHeight;
 const line = points.map((point, index) => `${index === 0 ? "M" : "L"} ${x(index)} ${y(point.count)}`).join(" ");
-const ticks = Array.from({ length: 5 }, (_, index) => topTick * index / 4);
+const ticks = Array.from({ length: 5 }, (_, index) => tickStep * index);
 const chartLabel = `Render count by section: ${points.map((point) => `${point.title}, ${point.count} renders`).join("; ")}`;
 ---
 
