@@ -1,0 +1,86 @@
+---
+import type { GameSection } from "../lib/game-sections";
+
+interface Props {
+  sections: GameSection[];
+}
+
+const { sections } = Astro.props;
+const points = sections
+  .filter((section) => Number.isInteger(section.render_count) && (section.render_count ?? -1) >= 0)
+  .map((section) => ({ title: section.title, count: section.render_count as number }));
+
+const margin = { top: 22, right: 24, bottom: 132, left: 54 };
+const step = 88;
+const width = Math.max(620, margin.left + margin.right + step * (points.length - 1));
+const height = 300;
+const plotWidth = width - margin.left - margin.right;
+const plotHeight = height - margin.top - margin.bottom;
+const maxCount = Math.max(...points.map((point) => point.count), 1);
+const tickStep = Math.max(1, Math.ceil(maxCount / 4));
+const topTick = tickStep * Math.ceil(maxCount / tickStep);
+const x = (index: number) => margin.left + (points.length === 1 ? plotWidth / 2 : plotWidth * index / (points.length - 1));
+const y = (count: number) => margin.top + plotHeight - (count / topTick) * plotHeight;
+const line = points.map((point, index) => `${index === 0 ? "M" : "L"} ${x(index)} ${y(point.count)}`).join(" ");
+const ticks = Array.from({ length: 5 }, (_, index) => topTick * index / 4);
+const chartLabel = `Render count by section: ${points.map((point) => `${point.title}, ${point.count} renders`).join("; ")}`;
+---
+
+{points.length >= 2 ? (
+<figure class="render-chart">
+  <figcaption>Estimated renders by section</figcaption>
+  <div class="render-chart-scroll" tabindex="0" aria-label="Scrollable render count chart">
+    <svg
+      class="render-chart-svg"
+      viewBox={`0 0 ${width} ${height}`}
+      width={width}
+      height={height}
+      role="img"
+      aria-label={chartLabel}
+      xmlns="http://www.w3.org/2000/svg"
+    >
+      <title>Estimated renders by section</title>
+      <desc>{chartLabel}</desc>
+      {ticks.map((tick) => (
+        <g>
+          <line x1={margin.left} x2={width - margin.right} y1={y(tick)} y2={y(tick)} class="chart-grid" />
+          <text x={margin.left - 10} y={y(tick) + 4} text-anchor="end" class="chart-axis-label">{Math.round(tick)}</text>
+        </g>
+      ))}
+      <line x1={margin.left} x2={margin.left} y1={margin.top} y2={height - margin.bottom} class="chart-axis" />
+      <line x1={margin.left} x2={width - margin.right} y1={height - margin.bottom} y2={height - margin.bottom} class="chart-axis" />
+      <path d={line} class="chart-line" />
+      {points.map((point, index) => (
+        <g>
+          <circle cx={x(index)} cy={y(point.count)} r="4" class="chart-point">
+            <title>{point.title}: {point.count} renders</title>
+          </circle>
+          <text
+            x={x(index) - 5}
+            y={height - margin.bottom + 16}
+            transform={`rotate(-48 ${x(index) - 5} ${height - margin.bottom + 16})`}
+            text-anchor="end"
+            class="chart-section-label"
+          >{point.title}</text>
+        </g>
+      ))}
+      <text x="16" y={margin.top + plotHeight / 2} transform={`rotate(-90 16 ${margin.top + plotHeight / 2})`} text-anchor="middle" class="chart-axis-title">Renders</text>
+    </svg>
+  </div>
+</figure>
+) : null}
+
+<style>
+  .render-chart{margin:1.5rem 0 .25rem;padding-top:1rem;border-top:1px solid #28223a;}
+  .render-chart figcaption{margin:0 0 .65rem;color:#c9b9ff;font-size:.9rem;font-weight:600;}
+  .render-chart-scroll{overflow-x:auto;overscroll-behavior-x:contain;scrollbar-color:#55427e #17131f;}
+  .render-chart-scroll:focus-visible{outline:2px solid #8c58ff;outline-offset:3px;border-radius:4px;}
+  .render-chart-svg{display:block;width:auto;min-width:620px;max-width:none;height:auto;overflow:visible;color:#c9c2d8;}
+  .chart-grid{stroke:#302a3d;stroke-width:1;}
+  .chart-axis{stroke:#746b86;stroke-width:1.2;}
+  .chart-axis-label,.chart-section-label,.chart-axis-title{fill:#c9c2d8;font-family:system-ui,Segoe UI,Roboto,Helvetica,Arial,sans-serif;font-size:12px;}
+  .chart-section-label{font-size:11px;}
+  .chart-axis-title{fill:#b9a4ff;font-size:12px;font-weight:600;}
+  .chart-line{fill:none;stroke:#a88aff;stroke-width:3;stroke-linecap:round;stroke-linejoin:round;}
+  .chart-point{fill:#c4adff;stroke:#17131f;stroke-width:2;}
+</style>

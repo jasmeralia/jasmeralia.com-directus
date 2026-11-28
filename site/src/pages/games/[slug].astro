@@ -12,6 +12,7 @@ import { compareLabels } from "../../lib/list-format";
 import { isGameNsfw } from "../../lib/nsfw";
 import { hasGenreMembership } from "../../lib/genre-supersets";
 import GameSectionProgress from "../../components/GameSectionProgress.astro";
+import SectionRenderChart from "../../components/SectionRenderChart.astro";
 import PlaceholderRibbon from "../../components/PlaceholderRibbon.astro";
 import { buildVersionsTab, effectiveVersion } from "../../lib/game-versions";
 import MusicLists from "../../components/MusicLists.astro";
@@ -931,6 +932,7 @@ const coverStackStyle = [
                           ))}
                         </ol>
                       )}
+                      <SectionRenderChart sections={memberSections} />
                     </details>
                   ) : null}
                 </article>
@@ -1023,6 +1025,7 @@ const coverStackStyle = [
               ))}
             </ol>
           )}
+          <SectionRenderChart sections={sections} />
         </div>
       ) : null}
 
