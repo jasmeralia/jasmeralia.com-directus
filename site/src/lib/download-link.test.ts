@@ -136,6 +136,16 @@ describe("URL platform and metadata", () => {
     expect(getUrlPlatform(null)).toBeNull();
   });
 
+  it.each([
+    "https://notitch.io/game",
+    "https://badsteampowered.com/app/1",
+    "https://steampowered.com.attacker.example/app/1",
+    "https://badsteamcommunity.com/id/example",
+    "https://steamcommunity.com.attacker.example/id/example",
+  ])("does not classify lookalike host %s as a platform", (url) => {
+    expect(getUrlPlatform(url)).toBeNull();
+  });
+
   it("derives SteamDB app URLs from Steam Store app IDs only", () => {
     expect(steamDbAppUrl("https://store.steampowered.com/app/4354570/FINAL_FANTASY_VII_REVELATION/")).toBe(
       "https://steamdb.info/app/4354570/",

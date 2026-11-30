@@ -122,6 +122,9 @@ const hostFromUrl = (value: string): string => {
   }
 };
 
+const hostMatchesDomain = (host: string, domain: string): boolean =>
+  host === domain || host.endsWith(`.${domain}`);
+
 const GENERIC_LINK_ICON = "/icons/link.svg";
 
 const shortHostFromUrl = (value: string): string | null => {
@@ -215,12 +218,12 @@ export const getUrlPlatform = (value: string | null | undefined): UrlPlatform | 
   if (!value) return null;
   const host = hostFromUrl(value);
 
-  if (host.endsWith("itch.io")) return "itch";
+  if (hostMatchesDomain(host, "itch.io")) return "itch";
   if (host === "gog.com" || host.endsWith(".gog.com")) return "gog";
   if (host === "epicgames.com" || host.endsWith(".epicgames.com")) return "epic";
   if (host === "patreon.com" || host.endsWith(".patreon.com")) return "patreon";
   if (/(^|\.)subscribestar\.(com|adult)$/.test(host)) return "subscribestar";
-  if (host.endsWith("steampowered.com") || host.endsWith("steamcommunity.com")) return "steam";
+  if (hostMatchesDomain(host, "steampowered.com") || hostMatchesDomain(host, "steamcommunity.com")) return "steam";
   if (host === "playstation.com" || host.endsWith(".playstation.com")) return "playstation";
   if (host === "xbox.com" || host.endsWith(".xbox.com")) return "xbox";
   if (host === "ign.com" || host.endsWith(".ign.com")) return "ign";
