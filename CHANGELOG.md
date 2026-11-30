@@ -1,5 +1,8 @@
 # Changelog
 
+## [1.0.298] - 2026-11-30
+- Security: require DNS label boundaries when classifying itch.io and Steam hosts.
+
 ## [1.0.297] - 2026-11-28
 - Games: add a dark, scrollable line chart of estimated render counts to linear section data.
 
