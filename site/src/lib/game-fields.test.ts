@@ -10,7 +10,9 @@ describe("shared Directus field lists", () => {
       "id",
       "slug",
       "sections.number",
+      "sections.render_count",
       "bundle_members.sections.number",
+      "bundle_members.sections.render_count",
     ]));
 
     expect(DEVELOPER_LINK_FIELDS.length).toBeGreaterThan(0);
