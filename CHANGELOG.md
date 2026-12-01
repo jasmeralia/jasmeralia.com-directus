@@ -1,5 +1,8 @@
 # Changelog
 
+## [1.0.300] - 2026-11-30
+- Games: include section render counts in card and franchise queries for weighted progress.
+
 ## [1.0.299] - 2026-11-30
 - Games: weight linear progress by estimated render counts when every section has a count.
 
