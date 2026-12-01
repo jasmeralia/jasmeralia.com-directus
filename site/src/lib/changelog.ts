@@ -132,7 +132,13 @@ export function fmtDelta(
         const match = sections?.find((section) => section.number === v);
         const base  = match?.title ?? `${noun} ${humanVal(f, v)}`;
         if (total <= 0 || typeof v !== "number") return base;
-        const percent = sectionProgressPercent(v, total, playerStatus, Boolean(match?.completed));
+        const percent = sectionProgressPercent(
+          v,
+          total,
+          playerStatus,
+          Boolean(match?.completed),
+          sections,
+        );
         return `${base} (${v}/${total}, ${percent}%)`;
       };
       const oldVal = prev?.[f] ?? null;
@@ -307,7 +313,7 @@ async function fetchSectionsGroupedBy(
   if (!ids.length) return {};
   const qs = new URLSearchParams({
     [`filter[${fkField}][_in]`]: ids.join(","),
-    "fields": "id,number,title,completed,games_id,bundle_member_id",
+    "fields": "id,number,title,completed,render_count,games_id,bundle_member_id",
     "limit": String(ids.length * 50 + 10),
   });
   const res = await directusFetchRaw<{ data: Record<string, unknown>[] }>(`/items/game_sections?${qs.toString()}`);
@@ -320,6 +326,7 @@ async function fetchSectionsGroupedBy(
       number: row.number as number,
       title: row.title as string,
       completed: row.completed as boolean | null | undefined,
+      render_count: row.render_count as number | null | undefined,
       bundle_member_id: row.bundle_member_id as number | null | undefined,
     });
   }
