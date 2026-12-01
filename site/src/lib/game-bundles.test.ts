@@ -157,6 +157,19 @@ describe("bundleProgressSummary", () => {
     });
   });
 
+  it("weights an active bundle member's progress by complete render counts", () => {
+    expect(bundleProgressSummary({ bundle_members: [member(1, {
+      player_status: "in_progress",
+      section_noun: "Episode",
+      current_section: 2,
+      sections: [
+        { number: 1, title: "Episode 1", render_count: 100 },
+        { number: 2, title: "Episode 2", render_count: 100 },
+        { number: 3, title: "Episode 3", render_count: 300 },
+      ],
+    })] })?.percent).toBe(30);
+  });
+
   it("gives full credit when a member's current section is itself marked completed", () => {
     expect(bundleProgressSummary({ bundle_members: [member(1, {
       player_status: "on_hold",

@@ -154,7 +154,13 @@ export const bundleProgressSummary = (
     if (current !== null && total > 0) {
       const noun = member.section_noun || "Chapter";
       const currentSection = (member.sections ?? []).find((section) => section.number === current);
-      const percent = sectionProgressPercent(current, total, member.player_status, currentSection?.completed ?? false);
+      const percent = sectionProgressPercent(
+        current,
+        total,
+        member.player_status,
+        currentSection?.completed ?? false,
+        member.sections,
+      );
       return {
         label: `${member.title}: ${noun} ${current}/${total}`,
         title: `${member.title}: ${noun} ${current} of ${total}`,

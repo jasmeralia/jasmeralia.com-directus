@@ -162,6 +162,22 @@ describe("changelog value formatting", () => {
     ).toBe(`**Current Progress**: Ch 1 (1/4, 13%) ${deltaArrow} Ch 2 (2/4, 38%)`);
   });
 
+  it("uses section render counts for current progress when every section has a count", () => {
+    const sections = [
+      { number: 1, title: "Ch 1", render_count: 100 },
+      { number: 2, title: "Ch 2", render_count: 100, completed: false },
+      { number: 3, title: "Ch 3", render_count: 300 },
+    ];
+    expect(
+      fmtDelta(
+        { current_section: 2 },
+        { current_section: 1 },
+        { section_noun: "Chapter", player_status: "in_progress" },
+        sections,
+      ),
+    ).toBe(`**Current Progress**: Ch 1 (1/3, 10%) ${deltaArrow} Ch 2 (2/3, 30%)`);
+  });
+
   it("shows an em dash when current_section becomes undefined", () => {
     expect(
       fmtDelta(
@@ -411,22 +427,22 @@ describe("changelog Directus helpers", () => {
     const fetchMock = mockDirectusFetch([{
       match: "/items/game_sections?",
       data: [
-        { id: 1, number: 1, title: "The Arrival", completed: null, games_id: 7, bundle_member_id: null },
-        { id: 2, number: 2, title: "The Storm", completed: null, games_id: 7, bundle_member_id: null },
-        { id: 3, number: 1, title: "Chapter 1", completed: null, games_id: 8, bundle_member_id: null },
+        { id: 1, number: 1, title: "The Arrival", completed: null, render_count: 15, games_id: 7, bundle_member_id: null },
+        { id: 2, number: 2, title: "The Storm", completed: null, render_count: 25, games_id: 7, bundle_member_id: null },
+        { id: 3, number: 1, title: "Chapter 1", completed: null, render_count: null, games_id: 8, bundle_member_id: null },
       ],
     }]);
 
     await expect(fetchGameSectionsByGameIds([7, 8])).resolves.toEqual({
       7: [
-        { id: 1, number: 1, title: "The Arrival", completed: null, bundle_member_id: null },
-        { id: 2, number: 2, title: "The Storm", completed: null, bundle_member_id: null },
+        { id: 1, number: 1, title: "The Arrival", completed: null, render_count: 15, bundle_member_id: null },
+        { id: 2, number: 2, title: "The Storm", completed: null, render_count: 25, bundle_member_id: null },
       ],
-      8: [{ id: 3, number: 1, title: "Chapter 1", completed: null, bundle_member_id: null }],
+      8: [{ id: 3, number: 1, title: "Chapter 1", completed: null, render_count: null, bundle_member_id: null }],
     });
     const url = new URL(String(fetchMock.mock.calls[0][0]));
     expect(url.searchParams.get("filter[games_id][_in]")).toBe("7,8");
-    expect(url.searchParams.get("fields")).toBe("id,number,title,completed,games_id,bundle_member_id");
+    expect(url.searchParams.get("fields")).toBe("id,number,title,completed,render_count,games_id,bundle_member_id");
   });
 
   it("includes bundle_member_id so a games_id lookup lets callers filter out bundle-member rows", async () => {

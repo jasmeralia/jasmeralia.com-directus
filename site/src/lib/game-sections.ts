@@ -112,11 +112,30 @@ export const sectionProgressPercent = (
   total: number,
   playerStatus?: string | null,
   currentSectionCompleted?: boolean,
+  sections?: GameSection[] | null,
 ): number => {
   if (playerStatus === "completed") return 100;
   if (total <= 0 || current <= 0) return 0;
   const halfCredit = HALF_CREDIT_STATUSES.has(playerStatus ?? "") && !currentSectionCompleted;
-  const ratio = halfCredit ? (current - 0.5) / total : current / total;
+  const renderSections = sections ?? [];
+  const hasCompleteRenderCounts = renderSections.length === total
+    && renderSections.every((section) => Number.isInteger(section.render_count) && (section.render_count ?? -1) >= 0);
+  const renderTotal = hasCompleteRenderCounts
+    ? renderSections.reduce((sum, section) => sum + (section.render_count ?? 0), 0)
+    : 0;
+  const currentSection = hasCompleteRenderCounts
+    ? renderSections.find((section) => section.number === current)
+    : undefined;
+  const currentRenderCount = currentSection?.render_count;
+  const priorRenderCount = currentSection
+    ? renderSections
+      .filter((section) => section.number < current)
+      .reduce((sum, section) => sum + (section.render_count ?? 0), 0)
+    : 0;
+  const useRenderCounts = Boolean(currentSection) && renderTotal > 0;
+  const ratio = useRenderCounts
+    ? (priorRenderCount + (halfCredit ? (currentRenderCount ?? 0) / 2 : (currentRenderCount ?? 0))) / renderTotal
+    : halfCredit ? (current - 0.5) / total : current / total;
   return Math.min(100, Math.max(0, Math.round(ratio * 100)));
 };
 
@@ -199,6 +218,7 @@ export const sectionProgressSummary = (
     sections.length,
     entry.player_status,
     currentSection?.completed ?? false,
+    sections,
   );
   return {
     label: `${noun} ${current}/${sections.length} (${percent}%)`,

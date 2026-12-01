@@ -145,6 +145,28 @@ describe("sectionProgressPercent", () => {
     expect(sectionProgressPercent(2, 10, "in_progress", false)).toBe(15);
     expect(sectionProgressPercent(2, 10, "waiting_for_update", true)).toBe(20);
   });
+
+  it("weights linear progress by render counts when every section has a count", () => {
+    const sections: GameSection[] = [
+      { number: 1, title: "One", render_count: 100 },
+      { number: 2, title: "Two", render_count: 100 },
+      { number: 3, title: "Three", render_count: 300 },
+    ];
+
+    expect(sectionProgressPercent(2, 3, "in_progress", false, sections)).toBe(30);
+    expect(sectionProgressPercent(2, 3, "waiting_for_update", false, sections)).toBe(40);
+    expect(sectionProgressPercent(2, 3, "in_progress", true, sections)).toBe(40);
+  });
+
+  it("uses section-count progress if any render count is missing", () => {
+    const sections: GameSection[] = [
+      { number: 1, title: "One", render_count: 100 },
+      { number: 2, title: "Two" },
+      { number: 3, title: "Three", render_count: 300 },
+    ];
+
+    expect(sectionProgressPercent(2, 3, "in_progress", false, sections)).toBe(50);
+  });
 });
 
 describe("sectionProgressSummary", () => {
@@ -173,6 +195,23 @@ describe("sectionProgressSummary", () => {
       label: "Mission 2/2 (75%)",
       title: "Mission 2 of 2",
       percent: 75,
+    });
+  });
+
+  it("uses render counts for linear progress when all sections have counts", () => {
+    expect(sectionProgressSummary({
+      player_status: "in_progress",
+      section_noun: "Episode",
+      current_section: 2,
+      sections: [
+        { number: 1, title: "One", render_count: 100 },
+        { number: 2, title: "Two", render_count: 100 },
+        { number: 3, title: "Three", render_count: 300 },
+      ],
+    })).toEqual({
+      label: "Episode 2/3 (30%)",
+      title: "Episode 2 of 3",
+      percent: 30,
     });
   });
 

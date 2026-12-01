@@ -1,5 +1,8 @@
 # Changelog
 
+## [1.0.299] - 2026-11-30
+- Games: weight linear progress by estimated render counts when every section has a count.
+
 ## [1.0.298] - 2026-11-30
 - Security: require DNS label boundaries when classifying itch.io and Steam hosts.
 
