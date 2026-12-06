@@ -190,8 +190,8 @@ export function fmtSectionCountDelta(
     return `**${nounPlural}**: ${before.completed}/${before.total} (${pctBefore}%) → `
       + `${after.completed}/${after.total} (${pctAfter}%)`;
   }
-  // Linear: current-section movement is already reported inline by
-  // fmtDelta's current_section branch, so only report a bare count change.
+  // Linear progress is driven by current_section and reported by fmtDelta;
+  // section-row completion counts are progress only for nonlinear games.
   if (before.total === after.total) return "";
   return `**${nounPlural}**: ${before.total} → ${after.total}`;
 }

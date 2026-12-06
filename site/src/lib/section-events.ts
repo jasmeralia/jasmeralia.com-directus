@@ -146,7 +146,12 @@ function rowStateAsOf(
   timeline: RowTimeline,
   asOfRevisionId: number,
 ): { exists: boolean; completed: boolean } {
-  let exists = false;
+  // Rows that predate Directus revision tracking may have no create revision;
+  // their first recorded event can be an update. Treat them as existing before
+  // that update so a completion toggle compares against the prior false state
+  // instead of making the row appear newly created only after the update.
+  const firstRevision = timeline.revisions[0];
+  let exists = firstRevision?.activity?.action !== "create";
   let completed = false;
   for (const rev of timeline.revisions) {
     if (rev.id > asOfRevisionId) break;
