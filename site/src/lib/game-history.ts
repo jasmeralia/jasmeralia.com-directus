@@ -20,7 +20,6 @@ import {
 import {
   describeSectionRun,
   indexSectionRevisions,
-  relationId,
   type SectionParent,
 } from "./section-events";
 import {
