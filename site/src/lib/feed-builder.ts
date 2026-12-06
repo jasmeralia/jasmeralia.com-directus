@@ -5,10 +5,10 @@ import { isGameNsfw, isTierBoardEntryNsfw, isTierListNsfw } from "./nsfw";
 import {
   SKIP_DELTA,
   fetchActivity,
+  fetchAllGameSections,
   fetchAllGameGenreLinks,
-  fetchGameSectionsByBundleMemberIds,
-  fetchGameSectionsByGameIds,
   fetchItemMap,
+  fetchItemMapBatched,
   fetchRevisions,
   fmtDelta,
   fmtNewGame,
@@ -663,7 +663,6 @@ export async function buildSourceEntries(): Promise<SourceEntry[]> {
   const glinkItemIds = glinkActs.map((a) => Number(a.item));
   const reviewItemIds = reviewRevs.map((r) => Number(r.item));
   const gameRevisionIds = gameRevs.map((r) => Number(r.item));
-  const allGameRevisionIds = allGameRevs.map((r) => Number(r.item));
   const bundleMemberItemIds = Array.from(new Set([
     ...bundleMemberRevs.map((r) => Number(r.item)),
     ...sectionBundleMemberIds,
@@ -701,18 +700,55 @@ export async function buildSourceEntries(): Promise<SourceEntry[]> {
     return partition;
   };
 
-  const [tlgItemMap, glinkItemMap, reviewItemMap, bundleMemberItemMap, musicListItemMap] = await Promise.all([
+  const [tlgItemMap, glinkItemMap, reviewItemMap, bundleMemberItemMap, musicListItemMap, allLiveSections] = await Promise.all([
     fetchItemMap("tier_list_games", tlgItemIds, "id,game_id,tier_list_id,rating"),
     fetchItemMap("games_links",     glinkItemIds, "id,games_id,url,kind"),
     fetchItemMap("reviews", reviewItemIds,
       `id,title,slug,status,rating,published_at,game.id,game.title,${artFields("game.").join(",")},game.nsfw,game.genres.genres_id.nsfw`),
-    fetchItemMap(
+    fetchItemMapBatched(
       "game_bundle_members",
       bundleMemberItemIds,
       "id,games_id,title,player_status,section_data_status,section_noun,current_section",
     ),
     fetchItemMap("games_music_lists", Array.from(musicListIds), "id,games_id,title,sort,description,url"),
+    fetchAllGameSections(),
   ]);
+
+  // Directus revision snapshots omit parent foreign keys. Resolve ownership
+  // from a collection-wide live-row fetch, independent of game/member revision
+  // windows, and collect the full section lists needed for before/after counts.
+  const gameSectionsMap: Record<number, GameSection[]> = {};
+  const bundleMemberSectionsMap: Record<number, GameSection[]> = {};
+  const liveSectionParents = new Map<number, SectionParent>();
+  const liveSectionMemberIds = new Set<number>();
+  for (const row of allLiveSections) {
+    const gameId = relationId(row.games_id);
+    const memberId = relationId(row.bundle_member_id);
+    if (gameId) (gameSectionsMap[gameId] ??= []).push(row);
+    if (memberId) {
+      liveSectionMemberIds.add(memberId);
+      (bundleMemberSectionsMap[memberId] ??= []).push(row);
+      if (row.id !== undefined) liveSectionParents.set(row.id, { kind: "bundle_member", id: memberId });
+    } else if (gameId && row.id !== undefined) {
+      liveSectionParents.set(row.id, { kind: "game", id: gameId });
+    }
+  }
+  const missingSectionMemberIds = Array.from(liveSectionMemberIds)
+    .filter((memberId) => !bundleMemberItemMap[memberId]);
+  if (missingSectionMemberIds.length) {
+    Object.assign(bundleMemberItemMap, await fetchItemMapBatched(
+      "game_bundle_members",
+      missingSectionMemberIds,
+      "id,games_id,title,player_status,section_data_status,section_noun,current_section",
+    ));
+  }
+  const sectionParentGameIds = new Set<number>();
+  for (const parent of liveSectionParents.values()) {
+    const gameId = parent.kind === "game"
+      ? parent.id
+      : relationId(bundleMemberItemMap[parent.id]?.games_id);
+    if (gameId) sectionParentGameIds.add(gameId);
+  }
 
   // Collect game IDs and tier_list IDs from tier additions
   const tierListIdsForAdd = new Set<number>(tierListRevisionIds);
@@ -747,7 +783,7 @@ export async function buildSourceEntries(): Promise<SourceEntry[]> {
     const gameId = relationId(liveItem?.games_id ?? rev.data?.games_id);
     if (gameId) gameIdsForBundleMembers.add(gameId);
   }
-  for (const memberId of sectionBundleMemberIds) {
+  for (const memberId of liveSectionMemberIds) {
     const gameId = relationId(bundleMemberItemMap[memberId]?.games_id);
     if (gameId) gameIdsForBundleMembers.add(gameId);
   }
@@ -761,60 +797,13 @@ export async function buildSourceEntries(): Promise<SourceEntry[]> {
     ...gameIdsForBundleMembers,
     ...gameRevisionIds,
     ...sectionGameIds,
+    ...sectionParentGameIds,
   ]);
-  const [
-    tierListMap,
-    gameMap,
-    gameSectionsMap,
-    bundleMemberSectionsMap,
-  ] = await Promise.all([
+  const [tierListMap, gameMap] = await Promise.all([
     fetchItemMap("tier_lists", Array.from(tierListIdsForAdd), "id,title,slug,nsfw"),
-    fetchItemMap("games", Array.from(allGameIds),
+    fetchItemMapBatched("games", Array.from(allGameIds),
       `id,title,slug,${artFields().join(",")},nsfw,genres.genres_id.nsfw,section_style,section_noun`),
-    fetchGameSectionsByGameIds(Array.from(new Set([
-      ...allGameRevisionIds,
-      ...gameRevisionIds,
-      ...sectionGameIds,
-    ]))),
-    fetchGameSectionsByBundleMemberIds(Array.from(new Set(bundleMemberItemIds))),
   ]);
-
-  // Directus revision snapshots omit the unchanged games_id and
-  // bundle_member_id fields. Seed row ownership from current section records,
-  // then use those parents to associate every recorded change with its game.
-  const liveSectionParents = new Map<number, SectionParent>();
-  for (const [gameId, rows] of Object.entries(gameSectionsMap)) {
-    for (const row of rows) {
-      if (row.id === undefined) continue;
-      const memberId = relationId(row.bundle_member_id);
-      liveSectionParents.set(Number(row.id), memberId
-        ? { kind: "bundle_member", id: memberId }
-        : { kind: "game", id: Number(gameId) });
-    }
-  }
-  for (const [memberId, rows] of Object.entries(bundleMemberSectionsMap)) {
-    for (const row of rows) {
-      if (row.id !== undefined) {
-        liveSectionParents.set(Number(row.id), { kind: "bundle_member", id: Number(memberId) });
-      }
-    }
-  }
-  const sectionParentGameIds = new Set<number>();
-  for (const parent of liveSectionParents.values()) {
-    const gameId = parent.kind === "game"
-      ? parent.id
-      : relationId(bundleMemberItemMap[parent.id]?.games_id);
-    if (gameId) sectionParentGameIds.add(gameId);
-  }
-  const missingSectionGameIds = Array.from(sectionParentGameIds)
-    .filter((gameId) => !gameMap[gameId]);
-  if (missingSectionGameIds.length) {
-    Object.assign(gameMap, await fetchItemMap(
-      "games",
-      missingSectionGameIds,
-      `id,title,slug,${artFields().join(",")},nsfw,genres.genres_id.nsfw,section_style,section_noun`,
-    ));
-  }
   const sectionRowParents = resolveRowParents(allSectionRevs, liveSectionParents);
   const sectionRuns = groupSectionRuns(allSectionRevs, sectionRowParents);
   const sectionTimelinesByParent = buildRowTimelinesByParent(allSectionRevs, sectionRowParents);

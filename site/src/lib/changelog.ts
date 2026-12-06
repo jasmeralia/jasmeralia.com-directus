@@ -298,6 +298,25 @@ export async function fetchItemMap(collection: string, ids: number[], fields: st
   return Object.fromEntries((res.data ?? []).map((x): [number, DirectusRecord] => [Number(x.id), x]));
 }
 
+// Keep large `_in` filters below proxy request-line limits while preserving a
+// single id -> item map for callers.
+export async function fetchItemMapBatched(
+  collection: string,
+  ids: number[],
+  fields: string,
+  batchSize = 100,
+): Promise<Record<number, DirectusRecord>> {
+  if (!ids.length) return {};
+  const batches: number[][] = [];
+  for (let index = 0; index < ids.length; index += batchSize) {
+    batches.push(ids.slice(index, index + batchSize));
+  }
+  const results = await Promise.all(
+    batches.map((batch) => fetchItemMap(collection, batch, fields)),
+  );
+  return Object.assign({}, ...results);
+}
+
 // Batch-fetch game_sections rows grouped by one of their foreign keys, for
 // resolving current_section titles in fmtDelta. Fetches both FK fields
 // regardless of which one is being grouped on: a games_id lookup also
@@ -340,6 +359,26 @@ export const fetchGameSectionsByGameIds = (gameIds: number[]): Promise<Record<nu
 // Fetch each included game's sections, keyed by game_bundle_members id.
 export const fetchGameSectionsByBundleMemberIds = (memberIds: number[]): Promise<Record<number, GameSection[]>> =>
   fetchSectionsGroupedBy("bundle_member_id", memberIds);
+
+// Fetch all current section rows in one collection-wide request. Revision
+// snapshots omit parent FKs, so callers need live rows to resolve ownership;
+// avoiding a giant `_in` query also prevents request-line limits at library scale.
+export async function fetchAllGameSections(): Promise<GameSection[]> {
+  const qs = new URLSearchParams({
+    fields: "id,number,title,completed,render_count,games_id,bundle_member_id",
+    limit: "-1",
+  });
+  const res = await directusFetchRaw<{ data: Record<string, unknown>[] }>(`/items/game_sections?${qs.toString()}`);
+  return (res.data ?? []).map((row) => ({
+    id: row.id as number,
+    number: row.number as number,
+    title: row.title as string,
+    completed: row.completed as boolean | null | undefined,
+    render_count: row.render_count as number | null | undefined,
+    games_id: row.games_id as GameSection["games_id"],
+    bundle_member_id: row.bundle_member_id as GameSection["bundle_member_id"],
+  }));
+}
 
 type GenreJoinRow = { id?: number; games_id?: number; genres_id?: { name?: string } | null };
 

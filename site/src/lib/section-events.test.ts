@@ -43,6 +43,24 @@ describe("section event derivation", () => {
     ]);
   });
 
+  it("uses live ownership for snapshots without parent keys and falls back for absent rows", () => {
+    const revisions = [
+      revision(1, "100", "2026-01-01T00:00:00Z", { id: 100, completed: false }),
+      revision(2, "100", "2026-01-01T00:00:20Z", { id: 100, completed: true }, "update"),
+      revision(3, "101", "2026-01-01T00:00:30Z", { id: 101, games_id: 9, completed: false }),
+    ];
+    const liveParents = new Map([[100, { kind: "bundle_member" as const, id: 4 }]]);
+
+    expect(Array.from(resolveRowParents(revisions, liveParents))).toEqual([
+      [100, { kind: "bundle_member", id: 4 }],
+      [101, { kind: "game", id: 9 }],
+    ]);
+    expect(groupSectionRuns(revisions, resolveRowParents(revisions, liveParents)).map(({ key }) => key)).toEqual([
+      "bundle_member_4_20260101T0000",
+      "game_9_20260101T0000",
+    ]);
+  });
+
   it("groups same-parent revisions by minute and builds oldest-first row timelines", () => {
     const revisions = [
       revision(2, "22", "2026-02-01T10:00:10Z", { games_id: 7, completed: false }),
@@ -66,13 +84,18 @@ describe("section event derivation", () => {
     expect(buildRowTimelinesByParent([revision(7, "99", "2026-01-01T00:00:00Z", {})], new Map())).toEqual(new Map());
   });
 
-  it("indexes a revision list once per array instance", () => {
-    const revisions = [revision(1, "30", "2026-03-01T00:00:00Z", { games_id: 9 })];
-    const index = indexSectionRevisions(revisions);
+  it("caches indexes by revision array and live parent map", () => {
+    const revisions = [revision(1, "30", "2026-03-01T00:00:00Z", { id: 30 })];
+    const gameParents = new Map([[30, { kind: "game" as const, id: 9 }]]);
+    const memberParents = new Map([[30, { kind: "bundle_member" as const, id: 4 }]]);
+    const index = indexSectionRevisions(revisions, gameParents);
     expect(index.runs.map(({ key }) => key)).toEqual(["game_9_20260301T0000"]);
     expect(index.timelinesByParent.get("game_9")?.get(30)?.revisions).toHaveLength(1);
-    expect(indexSectionRevisions(revisions)).toBe(index);
-    expect(indexSectionRevisions([...revisions])).not.toBe(index);
+    expect(indexSectionRevisions(revisions, gameParents)).toBe(index);
+    const memberIndex = indexSectionRevisions(revisions, memberParents);
+    expect(memberIndex).not.toBe(index);
+    expect(memberIndex.runs.map(({ key }) => key)).toEqual(["bundle_member_4_20260301T0000"]);
+    expect(indexSectionRevisions([...revisions], gameParents)).not.toBe(index);
   });
 
   it("reconstructs counts through creates, updates, deletes, and untracked live rows", () => {
