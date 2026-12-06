@@ -963,12 +963,12 @@ const coverStackStyle = [
                       class:list={{
                         "quest-completed": isSectionComplete(section, game),
                         "is-ending": section.is_ending,
-                        "current-section": section.is_active,
+                        "current-section": section.is_active && !section.completed,
                       }}
                     >
                       {section.title}
                       {section.is_ending ? <span class="quest-ending-badge">(Ending)</span> : null}
-                      {section.is_active ? <span class="quest-active-badge">(Active)</span> : null}
+                      {section.is_active && !section.completed ? <span class="quest-active-badge">(Active)</span> : null}
                     </li>
                   ))}
                 </ul>
