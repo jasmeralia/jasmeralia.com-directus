@@ -3,11 +3,13 @@ import { describe, expect, it } from "vitest";
 import { mockDirectusFetch } from "../test/directus-mock";
 import {
   fetchActivity,
+  fetchAllGameSections,
   fetchAllGameGenreLinks,
   fetchGameGenres,
   fetchGameSectionsByBundleMemberIds,
   fetchGameSectionsByGameIds,
   fetchItemMap,
+  fetchItemMapBatched,
   fetchRevisions,
   fmtDelta,
   fmtNewGame,
@@ -381,6 +383,21 @@ describe("changelog Directus helpers", () => {
     expect(url.searchParams.get("fields")).toBe("id,title");
   });
 
+  it("splits large item ID lookups into bounded requests", async () => {
+    const fetchMock = mockDirectusFetch([{
+      match: "/items/games?",
+      data: [{ id: 7, title: "Seven" }],
+    }]);
+
+    await expect(fetchItemMapBatched("games", [1, 2, 3, 4, 5], "id,title", 2)).resolves.toEqual({
+      7: { id: 7, title: "Seven" },
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+    expect(fetchMock.mock.calls.map(([input]) =>
+      new URL(String(input)).searchParams.get("filter[id][_in]"),
+    )).toEqual(["1,2", "3,4", "5"]);
+  });
+
   it("returns only non-empty genre names for a game", async () => {
     const fetchMock = mockDirectusFetch([{
       match: "/items/games_genres?",
@@ -417,6 +434,34 @@ describe("changelog Directus helpers", () => {
     const url = new URL(String(fetchMock.mock.calls[0][0]));
     expect(url.searchParams.get("fields")).toBe("id,games_id,genres_id.name");
     expect(url.searchParams.get("limit")).toBe("-1");
+  });
+
+  it("fetches all current section rows with their parent relations", async () => {
+    const fetchMock = mockDirectusFetch([{
+      match: "/items/game_sections?",
+      data: [{
+        id: 1,
+        number: 1,
+        title: "The Arrival",
+        completed: true,
+        render_count: null,
+        games_id: { id: 7 },
+        bundle_member_id: null,
+      }],
+    }]);
+
+    await expect(fetchAllGameSections()).resolves.toEqual([{
+      id: 1,
+      number: 1,
+      title: "The Arrival",
+      completed: true,
+      render_count: null,
+      games_id: { id: 7 },
+      bundle_member_id: null,
+    }]);
+    const url = new URL(String(fetchMock.mock.calls[0][0]));
+    expect(url.searchParams.get("limit")).toBe("-1");
+    expect(url.searchParams.get("fields")).toContain("games_id,bundle_member_id");
   });
 
   it("avoids a request for an empty id set and groups sections by game id", async () => {

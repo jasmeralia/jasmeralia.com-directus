@@ -8,6 +8,7 @@ export type GameSection = {
   completed?: boolean | null;
   is_ending?: boolean | null;
   is_active?: boolean | null;
+  games_id?: number | { id?: number } | null;
   bundle_member_id?: number | { id?: number } | null;
 };
 
