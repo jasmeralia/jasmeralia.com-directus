@@ -38,21 +38,30 @@ export type TimelinesByParent = Map<string, Map<number, RowTimeline>>;
 
 export type SectionIndex = { runs: SectionRun[]; timelinesByParent: TimelinesByParent };
 
-const sectionIndexCache = new WeakMap<Revision[], SectionIndex>();
+const sectionIndexCache = new WeakMap<Revision[], WeakMap<Map<number, SectionParent>, SectionIndex>>();
+const EMPTY_ROW_PARENTS = new Map<number, SectionParent>();
 
 // Group a collection-wide game_sections revision list into runs and per-parent
-// timelines. Callers such as games/[slug].astro hand the same array to every
-// game's history, so the result is cached per array instance instead of being
-// rebuilt once per game.
-export function indexSectionRevisions(revisions: Revision[]): SectionIndex {
-  const cached = sectionIndexCache.get(revisions);
+// timelines. Callers such as games/[slug].astro reuse both the revision array
+// and live parent map across every game's history, so the index is cached by
+// both object identities instead of being rebuilt once per game.
+export function indexSectionRevisions(
+  revisions: Revision[],
+  liveRowParents: Map<number, SectionParent> = EMPTY_ROW_PARENTS,
+): SectionIndex {
+  const cached = sectionIndexCache.get(revisions)?.get(liveRowParents);
   if (cached) return cached;
-  const rowParents = resolveRowParents(revisions);
+  const rowParents = resolveRowParents(revisions, liveRowParents);
   const index = {
     runs: groupSectionRuns(revisions, rowParents),
     timelinesByParent: buildRowTimelinesByParent(revisions, rowParents),
   };
-  sectionIndexCache.set(revisions, index);
+  let indexesByParent = sectionIndexCache.get(revisions);
+  if (!indexesByParent) {
+    indexesByParent = new WeakMap();
+    sectionIndexCache.set(revisions, indexesByParent);
+  }
+  indexesByParent.set(liveRowParents, index);
   return index;
 }
 
@@ -74,12 +83,17 @@ function sectionRevisionParent(rev: Revision): SectionParent | null {
   return null;
 }
 
-// Resolve each row's parent once, from whichever of its revisions happens to
-// carry the games_id/bundle_member_id FK (a delete revision's data may lack
-// it) -- so every revision for that row, including a delete with no FK, can
-// still be attributed to the right run/timeline.
-export function resolveRowParents(revisions: Revision[]): Map<number, SectionParent> {
-  const rowParents = new Map<number, SectionParent>();
+// Resolve each row's parent once from current live rows, falling back to
+// revision snapshots when available. Directus currently omits the parent FKs
+// from every game_sections revision, so the live map is the primary source.
+export function resolveRowParents(
+  revisions: Revision[],
+  liveRowParents: Map<number, SectionParent> = EMPTY_ROW_PARENTS,
+): Map<number, SectionParent> {
+  // Directus omits unchanged foreign keys from revision snapshots, so use the
+  // current rows to seed parent identity and fall back to revision data for
+  // rows that are no longer present.
+  const rowParents = new Map(liveRowParents);
   for (const rev of revisions) {
     const rowId = Number(rev.item);
     if (!rowId || rowParents.has(rowId)) continue;
