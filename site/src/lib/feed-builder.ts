@@ -30,6 +30,7 @@ import {
   groupSectionRuns,
   relationId,
   resolveRowParents,
+  type SectionParent,
 } from "./section-events";
 import { describeMusicListEvent, describeMusicTrackRun, groupMusicTrackRuns } from "./music-events";
 
@@ -644,17 +645,15 @@ export async function buildSourceEntries(): Promise<SourceEntry[]> {
     .sort((left, right) => right.id - left.id);
   const bundleMemberRevs = allBundleMemberRevs.slice(0, LIMIT_BUNDLE_MEMBERS);
 
-  // Section runs are resolved up front (no network access) so their parent
-  // ids can be folded into the batch id sets below instead of triggering a
-  // second round of fetches.
-  const sectionRowParents = resolveRowParents(allSectionRevs);
-  const sectionRuns = groupSectionRuns(allSectionRevs, sectionRowParents);
-  const sectionTimelinesByParent = buildRowTimelinesByParent(allSectionRevs, sectionRowParents);
+  // Revisions may carry parent relations; use those where present to seed the
+  // batch lookups, then fill gaps from live section rows after fetching them.
+  const revisionSectionRowParents = resolveRowParents(allSectionRevs);
+  const revisionSectionRuns = groupSectionRuns(allSectionRevs, revisionSectionRowParents);
   const sectionGameIds = new Set<number>(
-    sectionRuns.filter((run) => run.parent.kind === "game").map((run) => run.parent.id),
+    revisionSectionRuns.filter((run) => run.parent.kind === "game").map((run) => run.parent.id),
   );
   const sectionBundleMemberIds = new Set<number>(
-    sectionRuns.filter((run) => run.parent.kind === "bundle_member").map((run) => run.parent.id),
+    revisionSectionRuns.filter((run) => run.parent.kind === "bundle_member").map((run) => run.parent.id),
   );
 
   // 2. Resolve IDs needed for batch lookups
@@ -664,6 +663,7 @@ export async function buildSourceEntries(): Promise<SourceEntry[]> {
   const glinkItemIds = glinkActs.map((a) => Number(a.item));
   const reviewItemIds = reviewRevs.map((r) => Number(r.item));
   const gameRevisionIds = gameRevs.map((r) => Number(r.item));
+  const allGameRevisionIds = allGameRevs.map((r) => Number(r.item));
   const bundleMemberItemIds = Array.from(new Set([
     ...bundleMemberRevs.map((r) => Number(r.item)),
     ...sectionBundleMemberIds,
@@ -771,9 +771,53 @@ export async function buildSourceEntries(): Promise<SourceEntry[]> {
     fetchItemMap("tier_lists", Array.from(tierListIdsForAdd), "id,title,slug,nsfw"),
     fetchItemMap("games", Array.from(allGameIds),
       `id,title,slug,${artFields().join(",")},nsfw,genres.genres_id.nsfw,section_style,section_noun`),
-    fetchGameSectionsByGameIds(Array.from(new Set([...gameRevisionIds, ...sectionGameIds]))),
+    fetchGameSectionsByGameIds(Array.from(new Set([
+      ...allGameRevisionIds,
+      ...gameRevisionIds,
+      ...sectionGameIds,
+    ]))),
     fetchGameSectionsByBundleMemberIds(Array.from(new Set(bundleMemberItemIds))),
   ]);
+
+  // Directus revision snapshots omit the unchanged games_id and
+  // bundle_member_id fields. Seed row ownership from current section records,
+  // then use those parents to associate every recorded change with its game.
+  const liveSectionParents = new Map<number, SectionParent>();
+  for (const [gameId, rows] of Object.entries(gameSectionsMap)) {
+    for (const row of rows) {
+      if (row.id === undefined) continue;
+      const memberId = relationId(row.bundle_member_id);
+      liveSectionParents.set(Number(row.id), memberId
+        ? { kind: "bundle_member", id: memberId }
+        : { kind: "game", id: Number(gameId) });
+    }
+  }
+  for (const [memberId, rows] of Object.entries(bundleMemberSectionsMap)) {
+    for (const row of rows) {
+      if (row.id !== undefined) {
+        liveSectionParents.set(Number(row.id), { kind: "bundle_member", id: Number(memberId) });
+      }
+    }
+  }
+  const sectionParentGameIds = new Set<number>();
+  for (const parent of liveSectionParents.values()) {
+    const gameId = parent.kind === "game"
+      ? parent.id
+      : relationId(bundleMemberItemMap[parent.id]?.games_id);
+    if (gameId) sectionParentGameIds.add(gameId);
+  }
+  const missingSectionGameIds = Array.from(sectionParentGameIds)
+    .filter((gameId) => !gameMap[gameId]);
+  if (missingSectionGameIds.length) {
+    Object.assign(gameMap, await fetchItemMap(
+      "games",
+      missingSectionGameIds,
+      `id,title,slug,${artFields().join(",")},nsfw,genres.genres_id.nsfw,section_style,section_noun`,
+    ));
+  }
+  const sectionRowParents = resolveRowParents(allSectionRevs, liveSectionParents);
+  const sectionRuns = groupSectionRuns(allSectionRevs, sectionRowParents);
+  const sectionTimelinesByParent = buildRowTimelinesByParent(allSectionRevs, sectionRowParents);
 
   // 4. Process game revisions. Previous snapshots come from the collection-wide
   // revision lists above instead of one Directus request per update.

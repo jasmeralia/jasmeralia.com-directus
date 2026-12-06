@@ -17,7 +17,12 @@ import {
   isCreateRevision,
   partitionGameGenres,
 } from "./game-events";
-import { describeSectionRun, indexSectionRevisions } from "./section-events";
+import {
+  describeSectionRun,
+  indexSectionRevisions,
+  relationId,
+  type SectionParent,
+} from "./section-events";
 import {
   describeMusicListEvent,
   describeMusicTrackRun,
@@ -205,6 +210,7 @@ export function buildGameHistory(params: {
   allLinkRevisions?: Revision[];
   allBundleMemberRevisions: Revision[];
   allSectionRevisions?: Revision[];
+  allSectionRowParents?: Map<number, SectionParent>;
   allMusicListRevisions?: Revision[];
   allMusicTrackRevisions?: Revision[];
   sectionMeta?: { style: string | null; noun: string | null };
@@ -221,7 +227,10 @@ export function buildGameHistory(params: {
   const tierRevisions = scopedRevisions(params.allTierRevisions, tierEntryIds);
   const linkActivities = scopedActivity(params.allLinkActivities, linkIds);
   const bundleMemberRevisions = scopedRevisions(params.allBundleMemberRevisions, bundleMemberIds);
-  const sectionIndex = indexSectionRevisions(params.allSectionRevisions ?? []);
+  const sectionIndex = indexSectionRevisions(
+    params.allSectionRevisions ?? [],
+    params.allSectionRowParents,
+  );
   const musicListRevisions = params.allMusicListRevisions ?? [];
   const musicTrackRevisions = params.allMusicTrackRevisions ?? [];
   const listGames = resolveMusicListGames(musicListRevisions, params.musicLists ?? [], params.gameId);

@@ -5,9 +5,10 @@ import { formatDate } from "../../lib/date";
 import { artFields, artTabFields, buildArtTab, coverImage } from "../../lib/game-art";
 import { downloadLinks, otherLinks, otherLinkText, walkthroughLinks, walkthroughTextNotes, getLinkMeta, steamDbAppUrl } from "../../lib/download-link";
 import { buildGameHistory } from "../../lib/game-history";
-import { effectiveSectionStyle, orderedBundleMembers } from "../../lib/game-bundles";
-import { directGameSections, directGameSectionsByPosition, groupSectionsByCategory, isSectionCategoryComplete, isSectionComplete, orderedSections, pluralizeNoun, sectionNoun, sectionProgressSummary, sectionRenderCountLabel } from "../../lib/game-sections";
+import { effectiveSectionStyle, orderedBundleMembers, type GameBundleMember } from "../../lib/game-bundles";
+import { directGameSections, directGameSectionsByPosition, groupSectionsByCategory, isSectionCategoryComplete, isSectionComplete, orderedSections, pluralizeNoun, sectionNoun, sectionProgressSummary, sectionRenderCountLabel, type GameSection } from "../../lib/game-sections";
 import { fetchActivity, fetchRevisions } from "../../lib/changelog";
+import { relationId, type SectionParent } from "../../lib/section-events";
 import { compareLabels } from "../../lib/list-format";
 import { isGameNsfw } from "../../lib/nsfw";
 import { hasGenreMembership } from "../../lib/genre-supersets";
@@ -197,6 +198,26 @@ export async function getStaticPaths() {
     section_style: sectionStyleChoices,
   };
 
+  // Directus revision snapshots omit the unchanged parent foreign keys on
+  // game_sections, so build one live id -> parent map for game history.
+  const allSectionRowParents = new Map<number, SectionParent>();
+  for (const game of games) {
+    for (const section of (game.sections ?? []) as GameSection[]) {
+      if (section.id === undefined) continue;
+      const memberId = relationId(section.bundle_member_id);
+      allSectionRowParents.set(section.id, memberId
+        ? { kind: "bundle_member", id: memberId }
+        : { kind: "game", id: game.id });
+    }
+    for (const member of orderedBundleMembers(game.bundle_members as GameBundleMember[] | null)) {
+      for (const section of member.sections ?? []) {
+        if (section.id !== undefined) {
+          allSectionRowParents.set(section.id, { kind: "bundle_member", id: member.id });
+        }
+      }
+    }
+  }
+
   const reviewsByGame = groupBy(allReviews, (r) => r.game);
   const franchisesByGame = groupBy(allFranchiseEntries, (f) => f.game_id);
   const tierEntriesByGame = groupBy(allTierEntries, (t) => t.game_id);
@@ -262,6 +283,7 @@ export async function getStaticPaths() {
         allLinkRevisions,
         allGenreActivities,
         allSectionRevisions,
+        allSectionRowParents,
         allMusicListRevisions,
         allMusicTrackRevisions,
         sectionMeta: { style: game.section_style, noun: game.section_noun },
