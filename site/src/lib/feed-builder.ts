@@ -783,7 +783,7 @@ export async function buildSourceEntries(): Promise<SourceEntry[]> {
     const gameId = relationId(liveItem?.games_id ?? rev.data?.games_id);
     if (gameId) gameIdsForBundleMembers.add(gameId);
   }
-  for (const memberId of liveSectionMemberIds) {
+  for (const memberId of new Set([...sectionBundleMemberIds, ...liveSectionMemberIds])) {
     const gameId = relationId(bundleMemberItemMap[memberId]?.games_id);
     if (gameId) gameIdsForBundleMembers.add(gameId);
   }
