@@ -543,6 +543,43 @@ describe("buildFeedEntries", () => {
       expect(recent.pubDate.toISOString()).toBe("2026-09-16T09:00:00.000Z");
     });
 
+    it("keeps historical bundle-member section events when all its live sections were deleted", async () => {
+      const parentGame = { id: 20, title: "Legacy Bundle", slug: "legacy-bundle" };
+      const member = { id: 41, games_id: 20, title: "Legacy Campaign", section_noun: "Episode" };
+      const historicalRevisions = [
+        {
+          id: 7001,
+          item: "301",
+          collection: "game_sections",
+          data: { id: 301, bundle_member_id: 41, completed: false },
+          delta: { bundle_member_id: 41, completed: false },
+          activity: { action: "create", timestamp: "2026-01-01T00:00:00Z" },
+        },
+        {
+          id: 7002,
+          item: "302",
+          collection: "game_sections",
+          data: { id: 302, bundle_member_id: 41, completed: false },
+          delta: { bundle_member_id: 41, completed: false },
+          activity: { action: "create", timestamp: "2026-02-01T00:00:00Z" },
+        },
+      ];
+      mockDirectusFetch(feedRoutes({
+        games: [parentGame],
+        bundleMembers: [member],
+        sectionRevisions: historicalRevisions,
+        sectionRows: [],
+      }));
+
+      const entries = await buildFeedEntries();
+      expect(entries).toHaveLength(1);
+      expect(entries[0]).toMatchObject({
+        title: "Game Updated: Legacy Campaign",
+        link: "https://assets.test/games/legacy-bundle/index.html",
+        description: "**Episodes**: 1 → 2",
+      });
+    });
+
     it("formats a linear game's section-count run as a bare count, not a percent", async () => {
       const linearGame = { id: 20, title: "Beyond Time", slug: "beyond-time", section_style: "linear", section_noun: "Chapter" };
       const linearRevisions = [
