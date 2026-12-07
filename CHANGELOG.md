@@ -1,5 +1,8 @@
 # Changelog
 
+## [1.0.302] - 2026-12-06
+- Security: require minimatch 11.0.10 or newer to avoid vulnerable 11.0.8-11.0.9 releases.
+
 ## [1.0.301] - 2026-12-06
 - Feed: preserve historical bundle-member section events after their live section rows are deleted.
 
