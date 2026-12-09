@@ -64,6 +64,8 @@ The `master` branch is protected — direct pushes are rejected. **All changes m
 
 Before creating any PR, fetch the latest `master` and rebase the feature branch against `origin/master`. Resolve any changelog/version conflicts before opening the PR so the PR starts mergeable.
 
+When addressing a code-review comment, resolve its review thread after the fix is pushed. Do not leave addressed comments open.
+
 ### Address Codecov patch failures
 
 Treat `codecov/patch` failures as work to resolve before merging. Inspect the missing-line report and add focused tests for new behavior that the patch introduced; do not merge while patch coverage is failing or rely on `codecov/project` passing as a substitute.
