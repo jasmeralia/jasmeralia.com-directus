@@ -1,5 +1,8 @@
 # Changelog
 
+## [1.0.306] - 2026-12-09
+- Franchises: align game numbers and platform icons with the top offset of cover art.
+
 ## [1.0.305] - 2026-12-09
 - Franchises: right-align render-chart controls and reduce their text size.
 
