@@ -91,6 +91,15 @@ const members = await directusFetchItems("franchise_games", {
 const games = (members ?? [])
   .filter((m) => m?.game_id?.slug)
   .sort((a, b) => (a.sort ?? 0) - (b.sort ?? 0));
+const hasEstimatedRenderChart = (sections) => sections.filter((section) =>
+  Number.isInteger(section.render_count) && (section.render_count ?? -1) >= 0,
+).length >= 2;
+const gameHasRenderChart = (game) =>
+  game.section_style !== "nonlinear" && hasEstimatedRenderChart(directGameSections(game.sections));
+const bundleMemberHasRenderChart = (member) => hasEstimatedRenderChart(orderedSections(member.sections));
+const hasAnyRenderCharts = games.some(({ game_id: game }) =>
+  gameHasRenderChart(game) || orderedBundleMembers(game.bundle_members).some(bundleMemberHasRenderChart),
+);
 const explicitGameIds = new Set(games.map((member) => member.game_id.id));
 const explicitSlugs = new Set(games.map((member) => member.game_id.slug));
 const explicitTitles = new Set(
@@ -134,10 +143,11 @@ const description = plainTextExcerpt(franchise.description)
       .game-item:hover{background:#191929;}
       .game-item-included{margin-left:2.5rem;background:#0d0d14;border-left:3px solid #56508a;}
       .game-thumb{width:56px;height:56px;border-radius:6px;object-fit:cover;background:#1a1a2e;flex-shrink:0;}
-      .game-thumb-wrap{display:block;width:56px;height:56px;border-radius:6px;flex-shrink:0;}
+      .game-thumb-wrap{display:block;width:56px;height:56px;border-radius:6px;flex-shrink:0;align-self:flex-start;margin-top:.5rem;}
       .game-thumb-wrap .game-thumb{display:block;}
       .game-thumb-wrap.nsfw-cover::after{font-size:.55rem;padding:.15rem;}
       .game-thumb-placeholder{width:56px;height:56px;border-radius:6px;background:#1a1a2e;flex-shrink:0;}
+      .game-item > .game-thumb-placeholder{align-self:flex-start;margin-top:.5rem;}
       .game-info{display:flex;flex-direction:column;gap:.28rem;min-width:0;flex:1;}
       .game-title{font-weight:600;color:#eaeaea;}
       .game-title a{color:inherit;text-decoration:none;}
@@ -166,6 +176,10 @@ const description = plainTextExcerpt(franchise.description)
       .progress-label{margin-top:.18rem;font-size:.75rem;opacity:.72;}
       .member-render-chart{margin-top:.4rem;font-size:.8rem;}
       .member-render-chart summary{cursor:pointer;color:#c9b9ff;}
+      .render-chart-controls{display:flex;gap:.8rem;margin:.75rem 0 1rem;}
+      .render-chart-controls button{border:0;padding:0;background:none;color:#c9b9ff;font:inherit;text-decoration:underline;text-underline-offset:.15em;cursor:pointer;}
+      .render-chart-controls button:hover{color:#e1d7ff;}
+      .render-chart-controls button:focus-visible{outline:2px solid #8c58ff;outline-offset:3px;border-radius:2px;}
       @media(max-width:600px){
         .game-item{gap:.65rem;padding:.65rem;}
         .game-item-included{margin-left:1rem;}
@@ -175,6 +189,12 @@ const description = plainTextExcerpt(franchise.description)
   <main>
     <h1>{franchise.title}</h1>
     {franchise.description && <p class="desc">{franchise.description}</p>}
+    {hasAnyRenderCharts ? (
+      <div class="render-chart-controls" role="group" aria-label="Render chart controls">
+        <button type="button" data-chart-action="expand">Expand all charts</button>
+        <button type="button" data-chart-action="collapse">Collapse all charts</button>
+      </div>
+    ) : null}
     <div class="game-list">
       {games.map((member, i) => {
         const game = member.game_id;
@@ -183,9 +203,7 @@ const description = plainTextExcerpt(franchise.description)
         const gameDownloads = downloadEntries(game);
         const progress = progressForGame(game);
         const gameSections = directGameSections(game.sections);
-        const hasGameRenderChart = game.section_style !== "nonlinear" && gameSections.filter((section) =>
-          Number.isInteger(section.render_count) && (section.render_count ?? -1) >= 0,
-        ).length >= 2;
+        const hasGameRenderChart = gameHasRenderChart(game);
         return (
           <div class="game-group">
             <article class="game-item">
@@ -255,9 +273,7 @@ const description = plainTextExcerpt(franchise.description)
               const includedYear = included.release_year ?? source?.release_year ?? null;
               const includedProgress = sectionProgressSummary(included, { nested: true });
               const includedSections = orderedSections(included.sections);
-              const hasMemberRenderChart = includedSections.filter((section) =>
-                Number.isInteger(section.render_count) && (section.render_count ?? -1) >= 0,
-              ).length >= 2;
+              const hasMemberRenderChart = bundleMemberHasRenderChart(included);
               const includedNsfw = source ? isGameNsfw(source) : isGameNsfw(game);
               const includedDownloads = downloadEntries(source);
               const listedSeparately = hasExplicitMatch(included);
@@ -335,3 +351,17 @@ const description = plainTextExcerpt(franchise.description)
     </div>
   </main>
 </BaseLayout>
+
+<script>
+  const renderChartControls = document.querySelector<HTMLElement>(".render-chart-controls");
+  renderChartControls?.addEventListener("click", (event) => {
+    const target = event.target;
+    if (!(target instanceof HTMLButtonElement)) return;
+    const open = target.dataset.chartAction === "expand";
+    renderChartControls.closest("main")
+      ?.querySelectorAll<HTMLDetailsElement>("details.member-render-chart")
+      .forEach((details) => {
+        details.open = open;
+      });
+  });
+</script>
