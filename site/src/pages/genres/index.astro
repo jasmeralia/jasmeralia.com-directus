@@ -1,191 +1,96 @@
 ---
 import BaseLayout from "../../layouts/BaseLayout.astro";
-import { directusFetchItems } from "../../lib/directus";
+import CatalogIndexTable from "../../components/CatalogIndexTable.astro";
+import { directusFetchItems, directusFieldChoiceMap } from "../../lib/directus";
+import {
+  CATALOG_PLAYER_STATUSES,
+  mergeCatalogPlatforms,
+  summarizeCatalogGames,
+  type CatalogGame,
+} from "../../lib/catalog-index";
+import { expandGenreSlugs } from "../../lib/genre-supersets";
 import { compareLabels, formatUnknown } from "../../lib/list-format";
-import { expandGenreSlugs, GENRE_SUPERSETS, normalizeGenreSlugs } from "../../lib/genre-supersets";
 
-const genres = await directusFetchItems("genres", {
-  fields: ["id", "name", "slug", "nsfw"],
-  limit: -1,
-});
-const sortedGenres = [...genres].sort((a, b) =>
-  compareLabels(a.name ?? "", b.name ?? ""),
+type GenreIndexItem = { id: number; name?: string | null; slug: string; nsfw?: boolean | null };
+type GenreIndexGame = CatalogGame & {
+  title?: string | null;
+  slug?: string | null;
+  genres?: { genres_id?: { slug?: string | null } | null }[] | null;
+};
+
+const [genresRaw, games, playerStatusLabels] = await Promise.all([
+  directusFetchItems<GenreIndexItem>("genres", {
+    fields: ["id", "name", "slug", "nsfw"],
+    limit: -1,
+  }),
+  directusFetchItems<GenreIndexGame>("games", {
+    fields: [
+      "id",
+      "title",
+      "slug",
+      "player_status",
+      "genres.genres_id.slug",
+      "links.id",
+      "links.url",
+      "links.kind",
+      "links.label",
+      "links.sort",
+    ],
+    limit: -1,
+  }),
+  directusFieldChoiceMap("games", "player_status"),
+]);
+
+const genres = [...genresRaw].sort((left, right) =>
+  compareLabels(left.name ?? "", right.name ?? ""),
 );
-const unknownLabel = formatUnknown("unknown", "Genre");
-const games = await directusFetchItems("games", {
-  fields: ["id", "genres.genres_id.slug"],
-  limit: -1,
-});
-const genreCounts = new Map();
-const totalGenreCounts = new Map();
-let unknownCount = 0;
+const gamesByGenre = new Map<string, Map<number, (typeof games)[number]>>();
+const unknownGames = new Map<number, (typeof games)[number]>();
 for (const game of games) {
-  const entries = game.genres ?? [];
-  if (!entries.length) {
-    unknownCount += 1;
+  const explicitSlugs = [...new Set((game.genres ?? [])
+    .map((entry) => entry?.genres_id?.slug)
+    .filter((slug): slug is string => Boolean(slug)))];
+  if (explicitSlugs.length === 0) {
+    if (typeof game.id === "number") unknownGames.set(game.id, game);
     continue;
   }
-  const rawSlugs = entries.map((entry) => entry?.genres_id?.slug).filter(Boolean);
-  for (const slug of expandGenreSlugs(rawSlugs)) {
-    if (!slug) continue;
-    totalGenreCounts.set(slug, (totalGenreCounts.get(slug) || 0) + 1);
-  }
-  const slugs = normalizeGenreSlugs(rawSlugs);
-  for (const slug of slugs) {
-    if (!slug) continue;
-    genreCounts.set(slug, (genreCounts.get(slug) || 0) + 1);
+  if (typeof game.id !== "number") continue;
+  for (const slug of expandGenreSlugs(explicitSlugs)) {
+    const grouped = gamesByGenre.get(slug) ?? new Map();
+    grouped.set(game.id, game);
+    gamesByGenre.set(slug, grouped);
   }
 }
 
-const palette = ["#3f76ff", "#24c2a0", "#f2b04f", "#e36b6b", "#9b7bff", "#6fb1ff"];
-const segments = sortedGenres.map((genre, index) => ({
-  label: genre.name,
-  value: genreCounts.get(genre.slug) || 0,
-  color: palette[index % palette.length],
-}));
-if (unknownCount > 0) {
-  segments.push({
-    label: formatUnknown("unknown", "Genre"),
-    value: unknownCount,
-    color: "#7a7a7a",
+const statusColumns = [
+  ...CATALOG_PLAYER_STATUSES.map((key) => ({ key, label: playerStatusLabels.get(key) ?? key.replace(/_/g, " ") })),
+  { key: "not_set", label: "Not set" },
+];
+const rows = genres
+  .filter((genre) => genre.slug)
+  .map((genre) => ({
+    ...summarizeCatalogGames([...(gamesByGenre.get(genre.slug)?.values() ?? [])]),
+    name: genre.name ?? "Untitled genre",
+    url: `/genres/${genre.slug}/index.html`,
+    badge: genre.nsfw ? "NSFW" : null,
+  }));
+const unknownLabel = formatUnknown("unknown", "Genre");
+if (unknownGames.size > 0) {
+  rows.push({
+    ...summarizeCatalogGames([...unknownGames.values()]),
+    name: unknownLabel,
+    url: "/genres/unknown/index.html",
+    badge: null,
   });
 }
-const total = segments.reduce((sum, segment) => sum + segment.value, 0);
-const size = 220;
-const radius = 100;
-const cx = size / 2;
-const cy = size / 2;
-const polarToCartesian = (centerX, centerY, radiusValue, angleInDegrees) => {
-  const angleInRadians = ((angleInDegrees - 90) * Math.PI) / 180.0;
-  return {
-    x: centerX + radiusValue * Math.cos(angleInRadians),
-    y: centerY + radiusValue * Math.sin(angleInRadians),
-  };
-};
-const describeArc = (x, y, radiusValue, startAngle, endAngle) => {
-  const start = polarToCartesian(x, y, radiusValue, endAngle);
-  const end = polarToCartesian(x, y, radiusValue, startAngle);
-  const largeArcFlag = endAngle - startAngle <= 180 ? "0" : "1";
-  return [
-    "M",
-    x,
-    y,
-    "L",
-    start.x,
-    start.y,
-    "A",
-    radiusValue,
-    radiusValue,
-    0,
-    largeArcFlag,
-    0,
-    end.x,
-    end.y,
-    "Z",
-  ].join(" ");
-};
-const arcSegments = (() => {
-  if (!total) return [];
-  const result = [];
-  let startAngle = 0;
-  for (const segment of segments) {
-    if (!segment.value) continue;
-    const angle = (segment.value / total) * 360;
-    const endAngle = startAngle + angle;
-    result.push({
-      ...segment,
-      startAngle,
-      endAngle,
-    });
-    startAngle = endAngle;
-  }
-  return result;
-})();
-const genreColorMap = new Map(sortedGenres.map((g, i) => [g.slug, segments[i].color]));
-const unknownGenreColor = unknownCount > 0 ? segments[segments.length - 1].color : "#7a7a7a";
-const labelRadius = 130;
-const labeledArcs = arcSegments
-  .filter(seg => seg.endAngle - seg.startAngle >= 8)
-  .map(seg => {
-    const mid = (seg.startAngle + seg.endAngle) / 2;
-    const pos = polarToCartesian(cx, cy, labelRadius, mid);
-    const anchor = pos.x < cx - 5 ? 'end' : pos.x > cx + 5 ? 'start' : 'middle';
-    const pct = total > 0 ? Math.round((seg.value / total) * 100) : 0;
-    return { ...seg, lx: pos.x, ly: pos.y, anchor, pct };
-  });
-const description = "Jasmeralia's list of games by genre.";
+const platformFilters = mergeCatalogPlatforms(rows);
+const description = `Browse ${rows.length} genres by game count, player status, completion progress, and download platform.`;
 ---
 
 <BaseLayout title="Genres" description={description}>
-  <div slot="head">
-    <style>
-      main{max-width:980px;margin:0 auto;padding:24px;}
-      ul{list-style:disc;padding-left:20px;}
-      .panel{background:#111;border:1px solid #222;border-radius:12px;padding:16px;}
-      .panel a{color:#9aa6ff;}
-      .panel a:visited{color:#9aa6ff;}
-      .chart-outer{display:flex;justify-content:center;padding:45px 100px;margin-top:16px;}
-      .pie{width:220px;height:220px;overflow:visible;border:1px solid #2b2b2b;border-radius:50%;background:#222;display:block;}
-      .li-swatch{width:10px;height:10px;border-radius:2px;display:inline-block;vertical-align:middle;margin-right:2px;}
-      .nsfw-badge{background:#5c2020;border:1px solid #8c3535;border-radius:3px;color:#ffb4b4;font-size:.65rem;font-weight:700;margin-left:.35rem;padding:1px 4px;vertical-align:middle;}
-    </style>
-  </div>
   <main>
-      <div class="panel">
-        <h1>Genres</h1>
-        {genres.length === 0 ? (
-          <p>No genres yet.</p>
-        ) : (
-          <ul>
-          {sortedGenres.map((genre) => {
-            const distinctCount = genreCounts.get(genre.slug) || 0;
-            const totalCount = totalGenreCounts.get(genre.slug) || 0;
-            const isSuperset = Object.prototype.hasOwnProperty.call(GENRE_SUPERSETS, genre.slug);
-            return (
-              <li>
-                <span class="li-swatch" style={`background:${genreColorMap.get(genre.slug) ?? '#555'};`}></span>
-                <a href={`/genres/${genre.slug}/index.html`}>{genre.name}</a>
-                {genre.nsfw ? <span class="nsfw-badge">NSFW</span> : null}
-                {isSuperset ? (
-                  <span style="opacity:.7;"> ({distinctCount} distinct, {totalCount} total)</span>
-                ) : (
-                  <span style="opacity:.7;"> ({distinctCount})</span>
-                )}
-              </li>
-            );
-          })}
-          {unknownCount > 0 ? (
-            <li>
-              <span class="li-swatch" style={`background:${unknownGenreColor};`}></span>
-              <a href="/genres/unknown/index.html">{unknownLabel}</a>
-              <span style="opacity:.7;"> ({unknownCount})</span>
-            </li>
-          ) : null}
-        </ul>
-      )}
-      <div class="chart-outer">
-        <svg class="pie" viewBox={`0 0 ${size} ${size}`} overflow="visible" role="img" aria-label="Genre distribution">
-          {arcSegments.length === 0 ? (
-            <circle cx={cx} cy={cy} r={radius} fill="#222" />
-          ) : arcSegments.length === 1 ? (
-            <circle cx={cx} cy={cy} r={radius} fill={arcSegments[0].color}>
-              <title>{arcSegments[0].label} ({arcSegments[0].value})</title>
-            </circle>
-          ) : (
-            arcSegments.map((segment) => (
-              <path d={describeArc(cx, cy, radius, segment.startAngle, segment.endAngle)} fill={segment.color}>
-                <title>{segment.label} ({segment.value})</title>
-              </path>
-            ))
-          )}
-          {labeledArcs.map((seg) => (
-            <g>
-              <text x={seg.lx} y={seg.ly - 7} text-anchor={seg.anchor} dominant-baseline="middle" fill="#ddd" font-size="11">{seg.label}</text>
-              <text x={seg.lx} y={seg.ly + 7} text-anchor={seg.anchor} dominant-baseline="middle" fill="#aaa" font-size="9.5">{seg.value} · {seg.pct}%</text>
-            </g>
-          ))}
-        </svg>
-      </div>
-      </div>
+    <h1>Genres</h1>
+    <p>Games inherit their configured genre supersets here. Completion progress counts AVNs waiting for an update as currently complete.</p>
+    <CatalogIndexTable rows={rows} statusColumns={statusColumns} platformFilters={platformFilters} countLabel="genres" />
   </main>
 </BaseLayout>

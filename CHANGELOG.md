@@ -1,5 +1,9 @@
 # Changelog
 
+## [1.0.303] - 2026-12-09
+- Catalogs: replace franchise, genre, and developer indexes with searchable, sortable tables showing play status, completion progress, and platform filters.
+- Charts: add touch and keyboard tooltips to render-count points, and show bundle-member render charts on franchise detail pages.
+
 ## [1.0.302] - 2026-12-06
 - Security: require minimatch 11.0.10 or newer to avoid vulnerable 11.0.8-11.0.9 releases.
 

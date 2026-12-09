@@ -12,6 +12,8 @@ import {
   sectionProgressSummary,
 } from "../../lib/game-sections";
 import { isGameNsfw } from "../../lib/nsfw";
+import { directGameSections, orderedSections } from "../../lib/game-sections";
+import SectionRenderChart from "../../components/SectionRenderChart.astro";
 
 export async function getStaticPaths() {
   const franchises = await directusFetchItems("franchises", {
@@ -46,6 +48,7 @@ const members = await directusFetchItems("franchise_games", {
     "game_id.links.kind", "game_id.links.sort",
     "game_id.section_style", "game_id.section_noun", "game_id.current_section",
     "game_id.sections.id", "game_id.sections.number",
+    "game_id.sections.title",
     "game_id.sections.render_count",
     "game_id.sections.completed",
     "game_id.sections.bundle_member_id",
@@ -60,6 +63,7 @@ const members = await directusFetchItems("franchise_games", {
     "game_id.bundle_members.current_section",
     "game_id.bundle_members.sections.id",
     "game_id.bundle_members.sections.number",
+    "game_id.bundle_members.sections.title",
     "game_id.bundle_members.sections.render_count",
     "game_id.bundle_members.source_game_id.id",
     "game_id.bundle_members.source_game_id.title",
@@ -74,6 +78,12 @@ const members = await directusFetchItems("franchise_games", {
     "game_id.bundle_members.source_game_id.links.kind",
     "game_id.bundle_members.source_game_id.links.sort",
   ],
+  deep: {
+    game_id: {
+      sections: { _limit: -1 },
+      bundle_members: { sections: { _limit: -1 } },
+    },
+  },
   filter: { franchise_id: { _eq: franchise.id } },
   sort: ["sort"],
   limit: -1,
@@ -154,6 +164,8 @@ const description = plainTextExcerpt(franchise.description)
       .progress-bar{height:5px;border-radius:3px;background:#252525;overflow:hidden;}
       .progress-fill{height:100%;background:#70b7ff;}
       .progress-label{margin-top:.18rem;font-size:.75rem;opacity:.72;}
+      .member-render-chart{margin-top:.4rem;font-size:.8rem;}
+      .member-render-chart summary{cursor:pointer;color:#c9b9ff;}
       @media(max-width:600px){
         .game-item{gap:.65rem;padding:.65rem;}
         .game-item-included{margin-left:1rem;}
@@ -170,6 +182,10 @@ const description = plainTextExcerpt(franchise.description)
         const bundleMembers = orderedBundleMembers(game.bundle_members);
         const gameDownloads = downloadEntries(game);
         const progress = progressForGame(game);
+        const gameSections = directGameSections(game.sections);
+        const hasGameRenderChart = game.section_style !== "nonlinear" && gameSections.filter((section) =>
+          Number.isInteger(section.render_count) && (section.render_count ?? -1) >= 0,
+        ).length >= 2;
         return (
           <div class="game-group">
             <article class="game-item">
@@ -204,6 +220,12 @@ const description = plainTextExcerpt(franchise.description)
                     <div class="progress-label">{progress.label}</div>
                   </div>
                 ) : null}
+                {hasGameRenderChart ? (
+                  <details class="member-render-chart">
+                    <summary>Estimated renders by section</summary>
+                    <SectionRenderChart sections={gameSections} currentSection={game.current_section ?? null} />
+                  </details>
+                ) : null}
                 {member.notes ? <div class="game-note">{member.notes}</div> : null}
               </div>
               {gameDownloads.length > 0 ? (
@@ -232,6 +254,10 @@ const description = plainTextExcerpt(franchise.description)
               const includedImg = fileUrl(included.cover_image ?? coverImage(source));
               const includedYear = included.release_year ?? source?.release_year ?? null;
               const includedProgress = sectionProgressSummary(included, { nested: true });
+              const includedSections = orderedSections(included.sections);
+              const hasMemberRenderChart = includedSections.filter((section) =>
+                Number.isInteger(section.render_count) && (section.render_count ?? -1) >= 0,
+              ).length >= 2;
               const includedNsfw = source ? isGameNsfw(source) : isGameNsfw(game);
               const includedDownloads = downloadEntries(source);
               const listedSeparately = hasExplicitMatch(included);
@@ -272,6 +298,12 @@ const description = plainTextExcerpt(franchise.description)
                         </div>
                         <div class="progress-label">{includedProgress.label}</div>
                       </div>
+                    ) : null}
+                    {hasMemberRenderChart ? (
+                      <details class="member-render-chart">
+                        <summary>Estimated renders by section</summary>
+                        <SectionRenderChart sections={includedSections} currentSection={included.current_section ?? null} />
+                      </details>
                     ) : null}
                   </div>
                   {includedDownloads.length > 0 ? (
