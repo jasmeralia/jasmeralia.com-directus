@@ -31,6 +31,8 @@ const line = points.map((point, index) => `${index === 0 ? "M" : "L"} ${x(index)
 const ticks = Array.from({ length: 5 }, (_, index) => tickStep * index);
 const chartLabel = `Render count by section: ${points.map((point) => `${point.title}, ${point.count} renders${point.isCurrent ? ", current section" : ""}`).join("; ")}`;
 const hasCurrentPoint = points.some((point) => point.isCurrent);
+const tooltipText = (point: (typeof points)[number]) =>
+  `${point.title}: ${point.count} renders${point.isCurrent ? " (current section)" : ""}`;
 ---
 
 {points.length >= 2 ? (
@@ -45,7 +47,7 @@ const hasCurrentPoint = points.some((point) => point.isCurrent);
       viewBox={`0 0 ${width} ${height}`}
       width={width}
       height={height}
-      role="img"
+      role="group"
       aria-label={chartLabel}
       xmlns="http://www.w3.org/2000/svg"
     >
@@ -63,16 +65,36 @@ const hasCurrentPoint = points.some((point) => point.isCurrent);
       {points.map((point, index) => (
         <g>
           {point.isCurrent ? (
-            <polygon
-              points={`${x(index)},${y(point.count) - 7} ${x(index) + 7},${y(point.count)} ${x(index)},${y(point.count) + 7} ${x(index) - 7},${y(point.count)}`}
-              class="chart-point chart-point-current"
+            <g
+              class="chart-point-target"
+              role="button"
+              tabindex="0"
+              data-chart-point
+              data-tooltip={tooltipText(point)}
+              aria-label={`Show tooltip: ${tooltipText(point)}`}
+              aria-expanded="false"
             >
-              <title>{point.title}: {point.count} renders; current section</title>
-            </polygon>
+              <circle cx={x(index)} cy={y(point.count)} r="14" fill="transparent" />
+              <polygon
+                points={`${x(index)},${y(point.count) - 7} ${x(index) + 7},${y(point.count)} ${x(index)},${y(point.count) + 7} ${x(index) - 7},${y(point.count)}`}
+                class="chart-point chart-point-current"
+              />
+              <title>{tooltipText(point)}</title>
+            </g>
           ) : (
-            <circle cx={x(index)} cy={y(point.count)} r="4" class="chart-point">
-              <title>{point.title}: {point.count} renders</title>
-            </circle>
+            <g
+              class="chart-point-target"
+              role="button"
+              tabindex="0"
+              data-chart-point
+              data-tooltip={tooltipText(point)}
+              aria-label={`Show tooltip: ${tooltipText(point)}`}
+              aria-expanded="false"
+            >
+              <circle cx={x(index)} cy={y(point.count)} r="14" fill="transparent" />
+              <circle cx={x(index)} cy={y(point.count)} r="4" class="chart-point" />
+              <title>{tooltipText(point)}</title>
+            </g>
           )}
           <text
             x={x(index) - 5}
@@ -85,6 +107,10 @@ const hasCurrentPoint = points.some((point) => point.isCurrent);
       ))}
       <text x="16" y={margin.top + plotHeight / 2} transform={`rotate(-90 16 ${margin.top + plotHeight / 2})`} text-anchor="middle" class="chart-axis-title">Renders</text>
     </svg>
+    <div class="chart-point-tooltip" role="status" aria-live="polite" hidden>
+      <span></span>
+      <button type="button" aria-label="Dismiss chart tooltip">Dismiss</button>
+    </div>
   </div>
 </figure>
 ) : null}
@@ -105,4 +131,65 @@ const hasCurrentPoint = points.some((point) => point.isCurrent);
   .chart-line{fill:none;stroke:#a88aff;stroke-width:3;stroke-linecap:round;stroke-linejoin:round;}
   .chart-point{fill:#c4adff;stroke:#17131f;stroke-width:2;}
   .chart-point-current{fill:#ffd166;stroke:#fff2c4;stroke-width:2.5;}
+  .chart-point-target{cursor:pointer;outline:none;}
+  .chart-point-target:focus-visible .chart-point{filter:drop-shadow(0 0 4px #fff);}
+  .chart-point-tooltip{display:flex;align-items:center;justify-content:space-between;gap:.75rem;margin:.5rem .25rem 0;padding:.5rem .65rem;border:1px solid #55427e;border-radius:6px;background:#1b1724;color:#f2effa;font-size:.8rem;}
+  .chart-point-tooltip[hidden]{display:none;}
+  .chart-point-tooltip button{flex:none;border:1px solid #55427e;border-radius:4px;padding:.2rem .4rem;background:#25202f;color:#f2effa;font:inherit;cursor:pointer;}
+  .chart-point-tooltip button:focus-visible{outline:2px solid #8c58ff;outline-offset:2px;}
 </style>
+
+<script>
+  document.querySelectorAll<HTMLElement>(".render-chart-scroll").forEach((chart) => {
+    const tooltip = chart.querySelector<HTMLElement>(".chart-point-tooltip");
+    const tooltipText = tooltip?.querySelector<HTMLElement>("span");
+    let activePoint: SVGElement | null = null;
+
+    const hideTooltip = () => {
+      if (tooltip) tooltip.hidden = true;
+      activePoint?.setAttribute("aria-expanded", "false");
+      activePoint = null;
+    };
+
+    const showTooltip = (point: SVGElement) => {
+      if (!tooltip || !tooltipText) return;
+      if (activePoint === point && !tooltip.hidden) {
+        hideTooltip();
+        return;
+      }
+      activePoint?.setAttribute("aria-expanded", "false");
+      activePoint = point;
+      activePoint.setAttribute("aria-expanded", "true");
+      tooltipText.textContent = point.dataset.tooltip ?? "";
+      tooltip.hidden = false;
+    };
+
+    chart.addEventListener("click", (event) => {
+      const target = event.target;
+      if (!(target instanceof Element)) return;
+      if (target.closest(".chart-point-tooltip button")) {
+        hideTooltip();
+        return;
+      }
+      const point = target.closest<SVGElement>("[data-chart-point]");
+      if (point) {
+        showTooltip(point);
+      } else if (!target.closest(".chart-point-tooltip")) {
+        hideTooltip();
+      }
+    });
+
+    chart.addEventListener("keydown", (event) => {
+      const target = event.target;
+      if (!(target instanceof Element)) return;
+      if (event.key === "Escape") {
+        hideTooltip();
+        return;
+      }
+      if ((event.key === "Enter" || event.key === " ") && target.matches("[data-chart-point]")) {
+        event.preventDefault();
+        showTooltip(target as SVGElement);
+      }
+    });
+  });
+</script>
