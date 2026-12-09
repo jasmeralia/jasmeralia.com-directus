@@ -1,5 +1,8 @@
 # Changelog
 
+## [1.0.305] - 2026-12-09
+- Franchises: right-align render-chart controls and reduce their text size.
+
 ## [1.0.304] - 2026-12-09
 - Franchises: add expand-all and collapse-all controls for render charts, and keep covers top-aligned when charts open.
 
