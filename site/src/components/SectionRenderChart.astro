@@ -147,6 +147,7 @@ const tooltipText = (point: (typeof points)[number]) =>
 
     const hideTooltip = () => {
       if (tooltip) tooltip.hidden = true;
+      if (activePoint && tooltip?.contains(document.activeElement)) activePoint.focus();
       activePoint?.setAttribute("aria-expanded", "false");
       activePoint = null;
     };

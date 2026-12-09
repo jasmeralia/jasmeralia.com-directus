@@ -78,6 +78,12 @@ const members = await directusFetchItems("franchise_games", {
     "game_id.bundle_members.source_game_id.links.kind",
     "game_id.bundle_members.source_game_id.links.sort",
   ],
+  deep: {
+    game_id: {
+      sections: { _limit: -1 },
+      bundle_members: { sections: { _limit: -1 } },
+    },
+  },
   filter: { franchise_id: { _eq: franchise.id } },
   sort: ["sort"],
   limit: -1,
