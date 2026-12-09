@@ -1,5 +1,8 @@
 # Changelog
 
+## [1.0.304] - 2026-12-09
+- Franchises: add expand-all and collapse-all controls for render charts, and keep covers top-aligned when charts open.
+
 ## [1.0.303] - 2026-12-09
 - Catalogs: replace franchise, genre, and developer indexes with searchable, sortable tables showing play status, completion progress, and platform filters.
 - Charts: add touch and keyboard tooltips to render-count points, and show bundle-member render charts on franchise detail pages.
