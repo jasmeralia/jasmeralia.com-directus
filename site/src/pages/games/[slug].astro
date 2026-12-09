@@ -954,7 +954,7 @@ const coverStackStyle = [
                           ))}
                         </ol>
                       )}
-                      <SectionRenderChart sections={memberSections} />
+                      <SectionRenderChart sections={memberSections} currentSection={memberCurrent} />
                     </details>
                   ) : null}
                 </article>
@@ -1047,7 +1047,7 @@ const coverStackStyle = [
               ))}
             </ol>
           )}
-          <SectionRenderChart sections={sections} />
+          <SectionRenderChart sections={sections} currentSection={current} />
         </div>
       ) : null}
 
