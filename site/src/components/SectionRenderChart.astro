@@ -107,10 +107,10 @@ const tooltipText = (point: (typeof points)[number]) =>
       ))}
       <text x="16" y={margin.top + plotHeight / 2} transform={`rotate(-90 16 ${margin.top + plotHeight / 2})`} text-anchor="middle" class="chart-axis-title">Renders</text>
     </svg>
-    <div class="chart-point-tooltip" role="status" aria-live="polite" hidden>
-      <span></span>
-      <button type="button" aria-label="Dismiss chart tooltip">Dismiss</button>
-    </div>
+  </div>
+  <div class="chart-point-tooltip" role="status" aria-live="polite" hidden>
+    <span></span>
+    <button type="button" aria-label="Dismiss chart tooltip">Dismiss</button>
   </div>
 </figure>
 ) : null}
@@ -140,7 +140,7 @@ const tooltipText = (point: (typeof points)[number]) =>
 </style>
 
 <script>
-  document.querySelectorAll<HTMLElement>(".render-chart-scroll").forEach((chart) => {
+  document.querySelectorAll<HTMLElement>(".render-chart").forEach((chart) => {
     const tooltip = chart.querySelector<HTMLElement>(".chart-point-tooltip");
     const tooltipText = tooltip?.querySelector<HTMLElement>("span");
     let activePoint: SVGElement | null = null;
