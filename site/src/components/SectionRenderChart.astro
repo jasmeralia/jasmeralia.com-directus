@@ -3,12 +3,18 @@ import type { GameSection } from "../lib/game-sections";
 
 interface Props {
   sections: GameSection[];
+  currentSection?: number | null;
 }
 
-const { sections } = Astro.props;
+const { sections, currentSection = null } = Astro.props;
 const points = sections
   .filter((section) => Number.isInteger(section.render_count) && (section.render_count ?? -1) >= 0)
-  .map((section) => ({ title: section.title, count: section.render_count as number }));
+  .map((section) => ({
+    title: section.title,
+    number: section.number,
+    count: section.render_count as number,
+    isCurrent: section.number === currentSection,
+  }));
 
 const margin = { top: 22, right: 24, bottom: 132, left: 54 };
 const step = 88;
@@ -23,12 +29,16 @@ const x = (index: number) => margin.left + (points.length === 1 ? plotWidth / 2 
 const y = (count: number) => margin.top + plotHeight - (count / topTick) * plotHeight;
 const line = points.map((point, index) => `${index === 0 ? "M" : "L"} ${x(index)} ${y(point.count)}`).join(" ");
 const ticks = Array.from({ length: 5 }, (_, index) => tickStep * index);
-const chartLabel = `Render count by section: ${points.map((point) => `${point.title}, ${point.count} renders`).join("; ")}`;
+const chartLabel = `Render count by section: ${points.map((point) => `${point.title}, ${point.count} renders${point.isCurrent ? ", current section" : ""}`).join("; ")}`;
+const hasCurrentPoint = points.some((point) => point.isCurrent);
 ---
 
 {points.length >= 2 ? (
 <figure class="render-chart">
   <figcaption>Estimated renders by section</figcaption>
+  {hasCurrentPoint ? (
+    <div class="render-chart-legend"><span class="chart-legend-current" aria-hidden="true"></span>Current section</div>
+  ) : null}
   <div class="render-chart-scroll" tabindex="0" aria-label="Scrollable render count chart">
     <svg
       class="render-chart-svg"
@@ -52,9 +62,18 @@ const chartLabel = `Render count by section: ${points.map((point) => `${point.ti
       <path d={line} class="chart-line" />
       {points.map((point, index) => (
         <g>
-          <circle cx={x(index)} cy={y(point.count)} r="4" class="chart-point">
-            <title>{point.title}: {point.count} renders</title>
-          </circle>
+          {point.isCurrent ? (
+            <polygon
+              points={`${x(index)},${y(point.count) - 7} ${x(index) + 7},${y(point.count)} ${x(index)},${y(point.count) + 7} ${x(index) - 7},${y(point.count)}`}
+              class="chart-point chart-point-current"
+            >
+              <title>{point.title}: {point.count} renders; current section</title>
+            </polygon>
+          ) : (
+            <circle cx={x(index)} cy={y(point.count)} r="4" class="chart-point">
+              <title>{point.title}: {point.count} renders</title>
+            </circle>
+          )}
           <text
             x={x(index) - 5}
             y={height - margin.bottom + 16}
@@ -73,6 +92,8 @@ const chartLabel = `Render count by section: ${points.map((point) => `${point.ti
 <style>
   .render-chart{margin:1.5rem 0 .25rem;padding-top:1rem;border-top:1px solid #28223a;}
   .render-chart figcaption{margin:0 0 .65rem;color:#c9b9ff;font-size:.9rem;font-weight:600;}
+  .render-chart-legend{display:flex;align-items:center;gap:.5rem;margin:-.3rem 0 .65rem;color:#d8d0e8;font-size:.78rem;}
+  .chart-legend-current{width:.55rem;height:.55rem;display:inline-block;transform:rotate(45deg);background:#ffd166;border:1px solid #17131f;}
   .render-chart-scroll{overflow-x:auto;overscroll-behavior-x:contain;scrollbar-color:#55427e #17131f;}
   .render-chart-scroll:focus-visible{outline:2px solid #8c58ff;outline-offset:3px;border-radius:4px;}
   .render-chart-svg{display:block;width:auto;min-width:620px;max-width:none;height:auto;overflow:visible;color:#c9c2d8;}
@@ -83,4 +104,5 @@ const chartLabel = `Render count by section: ${points.map((point) => `${point.ti
   .chart-axis-title{fill:#b9a4ff;font-size:12px;font-weight:600;}
   .chart-line{fill:none;stroke:#a88aff;stroke-width:3;stroke-linecap:round;stroke-linejoin:round;}
   .chart-point{fill:#c4adff;stroke:#17131f;stroke-width:2;}
+  .chart-point-current{fill:#ffd166;stroke:#fff2c4;stroke-width:2.5;}
 </style>
