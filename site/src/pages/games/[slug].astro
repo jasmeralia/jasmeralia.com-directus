@@ -928,10 +928,10 @@ const coverStackStyle = [
                               {group.sections.map((section) => (
                                 <li
                                   class:list={{
-                                    "current-section": section.number === memberCurrent,
+                                    "current-section": section.number === memberCurrent && !isSectionComplete(section, member),
                                     "section-completed": isSectionComplete(section, member),
                                   }}
-                                  aria-current={section.number === memberCurrent ? "step" : undefined}
+                                  aria-current={section.number === memberCurrent && !isSectionComplete(section, member) ? "step" : undefined}
                                 >
                                   {section.title}{sectionRenderCountLabel(section, memberHasVisualNovelGenre) ? <span class="section-render-count"> {sectionRenderCountLabel(section, memberHasVisualNovelGenre)}</span> : null}
                                 </li>
@@ -944,10 +944,10 @@ const coverStackStyle = [
                           {memberSections.map((section) => (
                             <li
                               class:list={{
-                                "current-section": section.number === memberCurrent,
+                                "current-section": section.number === memberCurrent && !isSectionComplete(section, member),
                                 "section-completed": isSectionComplete(section, member),
                               }}
-                              aria-current={section.number === memberCurrent ? "step" : undefined}
+                              aria-current={section.number === memberCurrent && !isSectionComplete(section, member) ? "step" : undefined}
                             >
                               {section.title}{sectionRenderCountLabel(section, memberHasVisualNovelGenre) ? <span class="section-render-count"> {sectionRenderCountLabel(section, memberHasVisualNovelGenre)}</span> : null}
                             </li>
@@ -985,7 +985,7 @@ const coverStackStyle = [
                       class:list={{
                         "quest-completed": isSectionComplete(section, game),
                         "is-ending": section.is_ending,
-                        "current-section": section.is_active && !section.completed,
+                        "current-section": section.is_active && !isSectionComplete(section, game),
                       }}
                     >
                       {section.title}
@@ -1021,10 +1021,10 @@ const coverStackStyle = [
                   {group.sections.map((section) => (
                     <li
                       class:list={{
-                        "current-section": section.number === current,
+                        "current-section": section.number === current && !isSectionComplete(section, game),
                         "section-completed": isSectionComplete(section, game),
                       }}
-                      aria-current={section.number === current ? "step" : undefined}
+                      aria-current={section.number === current && !isSectionComplete(section, game) ? "step" : undefined}
                     >
                       {section.title}{sectionRenderCountLabel(section, gameHasVisualNovelGenre) ? <span class="section-render-count"> {sectionRenderCountLabel(section, gameHasVisualNovelGenre)}</span> : null}
                     </li>
@@ -1037,10 +1037,10 @@ const coverStackStyle = [
               {sections.map((section) => (
                 <li
                   class:list={{
-                    "current-section": section.number === current,
+                    "current-section": section.number === current && !isSectionComplete(section, game),
                     "section-completed": isSectionComplete(section, game),
                   }}
-                  aria-current={section.number === current ? "step" : undefined}
+                  aria-current={section.number === current && !isSectionComplete(section, game) ? "step" : undefined}
                 >
                   {section.title}{sectionRenderCountLabel(section, gameHasVisualNovelGenre) ? <span class="section-render-count"> {sectionRenderCountLabel(section, gameHasVisualNovelGenre)}</span> : null}
                 </li>
