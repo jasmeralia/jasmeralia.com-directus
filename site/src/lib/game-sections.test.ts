@@ -192,8 +192,8 @@ describe("sectionProgressSummary", () => {
         { number: 2, title: "Two" },
       ],
     })).toEqual({
-      label: "Mission 2/2 (75%)",
-      title: "Mission 2 of 2",
+      label: "Two: 2/2 Missions (75%)",
+      title: "Two: 2 of 2 Missions",
       percent: 75,
     });
   });
@@ -209,8 +209,8 @@ describe("sectionProgressSummary", () => {
         { number: 3, title: "Three", render_count: 300 },
       ],
     })).toEqual({
-      label: "Episode 2/3 (30%)",
-      title: "Episode 2 of 3",
+      label: "Two: 2/3 Episodes (30%)",
+      title: "Two: 2 of 3 Episodes",
       percent: 30,
     });
   });
@@ -227,9 +227,22 @@ describe("sectionProgressSummary", () => {
         { number: 4, title: "Four" },
       ],
     })).toEqual({
-      label: "Mission 2/4 (50%)",
-      title: "Mission 2 of 4",
+      label: "Two: 2/4 Missions (50%)",
+      title: "Two: 2 of 4 Missions",
       percent: 50,
+    });
+  });
+
+  it("shows zero progress when linear section data has no current section", () => {
+    expect(sectionProgressSummary({
+      player_status: "in_progress",
+      section_noun: "Episode",
+      current_section: null,
+      sections: [{ number: 1, title: "One" }],
+    })).toEqual({
+      label: "0%",
+      title: "0 of 1 Episodes completed",
+      percent: 0,
     });
   });
 
@@ -237,7 +250,7 @@ describe("sectionProgressSummary", () => {
     expect(sectionProgressSummary({
       player_status: "in_progress",
       current_section: null,
-      sections: [{ number: 1, title: "One" }],
+      sections: [],
     })).toBeNull();
   });
 
@@ -256,6 +269,22 @@ describe("sectionProgressSummary", () => {
       label: "2/3 Quests (67%)",
       title: "2 of 3 Quests completed",
       percent: 67,
+    });
+  });
+
+  it("shows zero progress when nonlinear section data has no completed sections", () => {
+    expect(sectionProgressSummary({
+      player_status: "in_progress",
+      section_style: "nonlinear",
+      section_noun: "Quest",
+      sections: [
+        { number: 1, title: "One", completed: false },
+        { number: 2, title: "Two", completed: false },
+      ],
+    })).toEqual({
+      label: "0%",
+      title: "0 of 2 Quests completed",
+      percent: 0,
     });
   });
 
@@ -287,8 +316,8 @@ describe("sectionProgressSummary", () => {
         { number: 1, title: "One", completed: false },
       ],
     })).toEqual({
-      label: "Quests completed (100%)",
-      title: "Quests completed",
+      label: "1/1 Quests (100%)",
+      title: "1 of 1 Quests completed",
       percent: 100,
     });
   });
@@ -329,8 +358,8 @@ describe("sectionProgressSummary", () => {
         { number: 2, title: "Two", is_active: true },
       ],
     })).toEqual({
-      label: "Mission 2/2 (75%)",
-      title: "Mission 2 of 2",
+      label: "Two: 2/2 Missions (75%)",
+      title: "Two: 2 of 2 Missions",
       percent: 75,
     });
   });
