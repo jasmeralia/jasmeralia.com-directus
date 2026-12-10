@@ -159,6 +159,8 @@ Use `https://directus.jasmer.tools` (public URL) — `truenas.local` is not reac
 
 **When npm audit reports vulnerabilities, always fix them by upgrading the affected package — never by lowering the audit severity threshold.** Lowering `--audit-level` masks real issues and leaves the project in a permanently degraded security posture. If a vulnerability cannot be fixed without a breaking change, add a version override in `site/package.json` under `"overrides"` to force the patched version. Only relax the audit level as a last resort if no patched version exists yet, and create a tracking issue immediately.
 
+`site/package.json` currently overrides `css-what` and `css-select` because svgo (via astro) still pins vulnerable versions (Odoo task 717). `.github/workflows/svgo-override-check.yml` runs weekly, resolves the dependencies fresh without those two overrides, and opens a GitHub issue titled "Remove css-what/css-select npm overrides" once `npm audit` is clean. Remove the overrides when that issue appears; if you add another temporary override, extend that workflow or add a similar check.
+
 ## Linting
 
 The root `Makefile` covers only this public site and builder:

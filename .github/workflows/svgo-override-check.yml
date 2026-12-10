@@ -1,0 +1,64 @@
+name: Check removable npm overrides
+
+# site/package.json carries temporary overrides for css-what and css-select
+# (PR #492, Odoo task 717) because svgo, reached through astro, still pins
+# vulnerable versions. Dependabot cannot flag this: svgo is transitive and the
+# overrides keep `npm audit` clean. Each week, resolve the site's dependencies
+# fresh (no lockfile, those two overrides dropped) and audit the result. When it
+# comes back clean, the overrides are no longer needed, so open an issue.
+
+on:
+  schedule:
+    - cron: '41 6 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: Check css-what/css-select overrides
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Set up Node
+        uses: actions/setup-node@v7
+        with:
+          node-version: "24"
+
+      - name: Resolve without the overrides and audit
+        id: audit
+        run: |
+          mkdir "$RUNNER_TEMP/trial"
+          node -e '
+            const fs = require("node:fs");
+            const pkg = JSON.parse(fs.readFileSync("site/package.json", "utf8"));
+            delete pkg.overrides["css-what"];
+            delete pkg.overrides["css-select"];
+            fs.writeFileSync(process.argv[1] + "/package.json", JSON.stringify(pkg, null, 2));
+          ' "$RUNNER_TEMP/trial"
+          cd "$RUNNER_TEMP/trial"
+          npm install --package-lock-only --ignore-scripts --no-fund
+          if npm audit --audit-level=moderate; then
+            echo "clean=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "clean=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Open an issue when the overrides can be removed
+        if: steps.audit.outputs.clean == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TITLE: Remove css-what/css-select npm overrides
+        run: |
+          existing=$(gh issue list --state open --search "$TITLE in:title" --json number --jq '.[0].number // empty')
+          if [ -n "$existing" ]; then
+            echo "Issue #$existing is already open."
+            exit 0
+          fi
+          gh issue create --title "$TITLE" --body "A fresh dependency resolution without the \`css-what\` and \`css-select\` overrides now passes \`npm audit\` at moderate severity, so they are no longer needed. Remove both from \`overrides\` in \`site/package.json\`, regenerate \`site/package-lock.json\`, confirm \`npm audit\` stays clean, then bump the version and changelog. Tracked in Odoo task 717."
