@@ -4,6 +4,7 @@ import bundleMembersFixture from "../test/fixtures/bundle-members.json";
 import {
   bundleProgressSummary,
   effectiveSectionStyle,
+  isLinearSectionDataPresentWithoutCurrentSection,
   hasBundleMembers,
   isSectionDataPresentNoProgress,
   orderedBundleMembers,
@@ -90,10 +91,14 @@ describe("sectionDataState", () => {
 });
 
 describe("effectiveSectionStyle", () => {
-  it("hides a declared style until real section data backs it up", () => {
+  it("hides the default linear style until section data backs it up", () => {
     expect(effectiveSectionStyle({ section_style: "linear", sections: [] })).toBeNull();
     expect(effectiveSectionStyle({ section_style: null, sections: [{ number: 1, title: "Chapter 1" }] })).toBeNull();
     expect(effectiveSectionStyle(null)).toBeNull();
+  });
+
+  it("shows an explicitly nonlinear game even when its section data is missing", () => {
+    expect(effectiveSectionStyle({ section_style: "nonlinear", sections: [] })).toBe("nonlinear");
   });
 
   it("surfaces the declared style once section data is present", () => {
@@ -105,6 +110,30 @@ describe("effectiveSectionStyle", () => {
       section_style: "nonlinear",
       bundle_members: [member(1, { section_data_status: "tracked" })],
     })).toBe("nonlinear");
+  });
+});
+
+describe("isLinearSectionDataPresentWithoutCurrentSection", () => {
+  it("matches linear games with direct section rows and no current section", () => {
+    expect(isLinearSectionDataPresentWithoutCurrentSection({
+      section_style: "linear",
+      sections: [{ number: 1, title: "Chapter 1" }],
+      current_section: null,
+    })).toBe(true);
+  });
+
+  it("excludes progress, missing data, nonlinear games, and bundle parents", () => {
+    expect(isLinearSectionDataPresentWithoutCurrentSection({
+      section_style: "linear", sections: [{ number: 1, title: "Chapter 1" }], current_section: 1,
+    })).toBe(false);
+    expect(isLinearSectionDataPresentWithoutCurrentSection({ section_style: "linear", sections: [] })).toBe(false);
+    expect(isLinearSectionDataPresentWithoutCurrentSection({
+      section_style: "nonlinear", sections: [{ number: 1, title: "Quest 1" }],
+    })).toBe(false);
+    expect(isLinearSectionDataPresentWithoutCurrentSection({
+      section_style: "linear",
+      bundle_members: [{ id: 1, slug: "member", title: "Member", section_data_status: "tracked" }],
+    })).toBe(false);
   });
 });
 
