@@ -1,5 +1,8 @@
 # Changelog
 
+## [1.0.307] - 2026-12-09
+- Filters: add AVN + Backlog - On Hold, excluding on-hold games from the AVN backlog.
+
 ## [1.0.306] - 2026-12-09
 - Franchises: align game numbers and platform icons with the top offset of cover art.
 

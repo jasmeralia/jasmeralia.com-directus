@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   hasMissingSectionData,
   isBacklogGame,
+  isBacklogGameExcludingOnHold,
   isCurrentlyCompleteGame,
   isIncompleteGame,
 } from "./avn-filters";
@@ -43,6 +44,19 @@ describe("isBacklogGame", () => {
       expect(isBacklogGame({ player_status: "not_started", game_status })).toBe(true);
     }
     expect(isBacklogGame(null)).toBe(true);
+  });
+});
+
+describe("isBacklogGameExcludingOnHold", () => {
+  it("keeps backlog games except those with on-hold player status", () => {
+    expect(isBacklogGameExcludingOnHold({ player_status: "on_hold", game_status: "released" })).toBe(false);
+    expect(isBacklogGameExcludingOnHold({ player_status: "not_started", game_status: "released" })).toBe(true);
+    expect(isBacklogGameExcludingOnHold({ player_status: null, game_status: null })).toBe(true);
+  });
+
+  it("preserves the backlog exclusions for release status and other player statuses", () => {
+    expect(isBacklogGameExcludingOnHold({ player_status: "not_started", game_status: "unreleased" })).toBe(false);
+    expect(isBacklogGameExcludingOnHold({ player_status: "completed", game_status: "released" })).toBe(false);
   });
 });
 

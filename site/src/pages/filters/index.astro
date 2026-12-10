@@ -4,7 +4,7 @@ import PieChart from "../../components/PieChart.astro";
 import { artFields, coverImage } from "../../lib/game-art";
 import { directusFetchItems, directusFieldChoiceMap, directusFieldChoices, isFamilySharingDisabled } from "../../lib/directus";
 import { getUrlPlatform, downloadLinks, isMissingDownloadLink, walkthroughLinks, walkthroughTextNotes, hasSteamDownloadLink } from "../../lib/download-link";
-import { hasMissingSectionData, isBacklogGame, isCurrentlyCompleteGame, isIncompleteGame } from "../../lib/avn-filters";
+import { hasMissingSectionData, isBacklogGame, isBacklogGameExcludingOnHold, isCurrentlyCompleteGame, isIncompleteGame } from "../../lib/avn-filters";
 import { bundleProgressSummary, effectiveSectionStyle, isSectionDataPresentNoProgress, sectionDataState } from "../../lib/game-bundles";
 import { GAME_THUMB_FIELDS } from "../../lib/game-fields";
 import { hasSectionRenderCounts, sectionProgressSummary } from "../../lib/game-sections";
@@ -584,6 +584,9 @@ const avnSandboxCount = (games ?? []).filter(
 const avnBacklogCount = (games ?? []).filter(
   (game) => hasAvnGenre(game) && isBacklogGame(game),
 ).length;
+const avnBacklogOnHoldExcludedCount = (games ?? []).filter(
+  (game) => hasAvnGenre(game) && isBacklogGameExcludingOnHold(game),
+).length;
 const avnCurrentlyCompleteCount = (games ?? []).filter(
   (game) => hasAvnGenre(game) && isCurrentlyCompleteGame(game),
 ).length;
@@ -1019,6 +1022,7 @@ const miscFilterEntries = [
   { label: "AVN + Genre: Harem", href: "/filters/misc/avn-harem/index.html", count: avnHaremCount },
   { label: "AVN + Genre: Sandbox", href: "/filters/misc/avn-sandbox/index.html", count: avnSandboxCount },
   { label: "AVN + Backlog", href: "/filters/misc/avn-backlog/index.html", count: avnBacklogCount },
+  { label: "AVN + Backlog - On Hold", href: "/filters/misc/avn-backlog-on-hold/index.html", count: avnBacklogOnHoldExcludedCount },
   { label: "AVN + Currently Complete", href: "/filters/misc/avn-currently-complete/index.html", count: avnCurrentlyCompleteCount },
   { label: "AVN + Currently Active", href: "/filters/misc/avn-currently-active/index.html", count: avnCurrentlyActiveCount },
   { label: "AVN + Missing Section Data + Incomplete", href: "/filters/misc/avn-missing-section-data-incomplete/index.html", count: avnMissingSectionIncompleteCount },
