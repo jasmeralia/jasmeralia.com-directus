@@ -1,5 +1,8 @@
 # Changelog
 
+## [1.0.312] - 2026-12-10
+- Progress: show section totals with 0% progress and add a Section Data Present + Currently Complete review filter.
+
 ## [1.0.311] - 2026-12-10
 - Filters: show explicit nonlinear chips on missing-section-data cards and add a review page for currently complete linear games with no current section.
 
