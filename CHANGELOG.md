@@ -1,5 +1,8 @@
 # Changelog
 
+## [1.0.308] - 2026-12-09
+- Security: override transitive css-what (^8.1.0) and css-select (^7.0.0) used by svgo via astro to resolve moderate npm audit advisories (GHSA-4x64-245j-54h4, GHSA-2xp8-p559-r942, GHSA-9j36-46c5-8qff) that were blocking site publishes. Remove the overrides once svgo ships patched dependencies.
+
 ## [1.0.307] - 2026-12-09
 - Filters: add AVN + Backlog - On Hold, excluding on-hold games from the AVN backlog.
 
