@@ -173,15 +173,25 @@ export const sectionProgressSummary = (
   if (entry.section_style === "nonlinear") {
     const noun = sectionNoun(entry.section_noun);
     const nounPlural = pluralizeNoun(noun);
-    if (entry.player_status === "completed") {
+    if (sections.length === 0) {
+      if (entry.player_status !== "completed") return null;
       return {
         label: `${nounPlural} completed (100%)`,
         title: `${nounPlural} completed`,
         percent: 100,
       };
     }
-    if (sections.length === 0) return null;
     const completedCount = sections.filter((section) => section.completed).length;
+    if (entry.player_status === "completed") {
+      return {
+        label: `${sections.length}/${sections.length} ${nounPlural} (100%)`,
+        title: `${sections.length} of ${sections.length} ${nounPlural} completed`,
+        percent: 100,
+      };
+    }
+    if (completedCount === 0) {
+      return { label: "0%", title: `0 of ${sections.length} ${nounPlural} completed`, percent: 0 };
+    }
     const percent = questProgressPercent(completedCount, sections.length, entry.player_status);
     return {
       label: `${completedCount}/${sections.length} ${nounPlural} (${percent}%)`,
@@ -197,9 +207,12 @@ export const sectionProgressSummary = (
   if (entry.player_status === "completed") {
     const noun = sectionNoun(entry.section_noun);
     if (current !== null && sections.length > 0) {
+      const currentTitle = sections.find((section) => section.number === current)?.title
+        ?? `${noun} ${current}`;
+      const nounPlural = pluralizeNoun(noun);
       return {
-        label: `${noun} ${current}/${sections.length} (100%)`,
-        title: `${noun} ${current} of ${sections.length}`,
+        label: `${currentTitle}: ${current}/${sections.length} ${nounPlural} (100%)`,
+        title: `${currentTitle}: ${current} of ${sections.length} ${nounPlural}`,
         percent: 100,
       };
     }
@@ -210,9 +223,13 @@ export const sectionProgressSummary = (
     };
   }
 
-  if (current === null || sections.length === 0) return null;
-
+  if (sections.length === 0) return null;
   const noun = sectionNoun(entry.section_noun);
+  const nounPlural = pluralizeNoun(noun);
+  if (current === null) {
+    return { label: "0%", title: `0 of ${sections.length} ${nounPlural} completed`, percent: 0 };
+  }
+
   const currentSection = sections.find((section) => section.number === current);
   const percent = sectionProgressPercent(
     current,
@@ -221,9 +238,10 @@ export const sectionProgressSummary = (
     currentSection?.completed ?? false,
     sections,
   );
+  const currentTitle = currentSection?.title ?? `${noun} ${current}`;
   return {
-    label: `${noun} ${current}/${sections.length} (${percent}%)`,
-    title: `${noun} ${current} of ${sections.length}`,
+    label: `${currentTitle}: ${current}/${sections.length} ${nounPlural} (${percent}%)`,
+    title: `${currentTitle}: ${current} of ${sections.length} ${nounPlural}`,
     percent,
   };
 };

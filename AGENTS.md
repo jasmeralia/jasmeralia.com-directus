@@ -54,6 +54,10 @@ For story expansions and DLC, give each main game or expansion its own `game_sec
 
 Genre superset relationships are virtual site behavior configured in `site/src/lib/genre-supersets.ts` (currently AVN -> Visual Novel and ARPG/CRPG/JRPG -> RPG). Apply them in code for genre membership, counts, routes, and filters; do not add inherited `games_genres` rows to Directus. Distinct genre displays may continue to suppress a superset label when a more specific subset label is present.
 
+## Progress displays
+
+Game cards and game detail pages show `0%` when section rows exist but no progress is recorded: a linear game has no `current_section`, or a nonlinear game has no completed sections. Once progress is recorded, linear progress is labeled with the current section row title and `X/Y <plural section noun> (Z%)`; nonlinear progress uses `X/Y <plural section noun> (Z%)`. Completed games remain at 100%. The render-count chart omits its gold current-section diamond for Completed games, while retaining it for Waiting for Update games.
+
 ## Game-library caches
 
 Local game-library caches and reports are not part of this public repository. The private script repository keeps its runtime cache under `../jasmeralia.com-mcp-scripts/mcp/cache/`; see its README for local data handling.

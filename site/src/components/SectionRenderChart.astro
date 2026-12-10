@@ -4,16 +4,17 @@ import type { GameSection } from "../lib/game-sections";
 interface Props {
   sections: GameSection[];
   currentSection?: number | null;
+  playerStatus?: string | null;
 }
 
-const { sections, currentSection = null } = Astro.props;
+const { sections, currentSection = null, playerStatus = null } = Astro.props;
 const points = sections
   .filter((section) => Number.isInteger(section.render_count) && (section.render_count ?? -1) >= 0)
   .map((section) => ({
     title: section.title,
     number: section.number,
     count: section.render_count as number,
-    isCurrent: section.number === currentSection,
+    isCurrent: playerStatus !== "completed" && section.number === currentSection,
   }));
 
 const margin = { top: 22, right: 24, bottom: 132, left: 54 };

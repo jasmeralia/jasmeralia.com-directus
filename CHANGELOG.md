@@ -1,5 +1,8 @@
 # Changelog
 
+## [1.0.309] - 2026-12-10
+- Games: show zero progress when section data has no recorded progress, label linear progress with the current section title and section count, and hide the current-section render-chart marker for completed games.
+
 ## [1.0.308] - 2026-12-09
 - Security: override transitive css-what (^8.1.0) and css-select (^7.0.0) used by svgo via astro to resolve moderate npm audit advisories (GHSA-4x64-245j-54h4, GHSA-2xp8-p559-r942, GHSA-9j36-46c5-8qff) that were blocking site publishes. Remove the overrides once svgo ships patched dependencies.
 
