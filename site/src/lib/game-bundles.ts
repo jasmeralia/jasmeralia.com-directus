@@ -120,18 +120,31 @@ export const isSectionDataPresentNoProgress = (
   return typeof game?.current_section !== "number";
 };
 
+// A linear game has section data but no tracked position. Bundle parents are
+// excluded because their progress is stored on the individual members.
+export const isLinearSectionDataPresentWithoutCurrentSection = (
+  game:
+    | (BundleAwareGame & { section_style?: string | null; current_section?: number | null })
+    | null
+    | undefined,
+): boolean => sectionDataState(game) === "present"
+  && !hasBundleMembers(game)
+  && directGameSections(game?.sections).length > 0
+  && game?.section_style === "linear"
+  && typeof game?.current_section !== "number";
+
 export type SectionStyleAwareGame = BundleAwareGame & {
   section_style?: string | null;
 };
 
-// games.section_style defaults to "linear" in Directus so newly created games
-// declare an intent even before any chapters exist -- don't surface that
-// declared style anywhere (tags, filters, counts) until real section data
-// backs it up, or every un-tracked game would show as "Linear".
+// games.section_style defaults to "linear" in Directus, so hide that value
+// until section data backs it up. Nonlinear is an explicit curation choice and
+// remains useful on missing-section-data review pages.
 export const effectiveSectionStyle = (
   game: SectionStyleAwareGame | null | undefined,
 ): string | null => {
   if (!game?.section_style) return null;
+  if (game.section_style === "nonlinear") return game.section_style;
   return sectionDataState(game) === "present" ? game.section_style : null;
 };
 

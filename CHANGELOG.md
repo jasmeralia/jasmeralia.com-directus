@@ -1,5 +1,8 @@
 # Changelog
 
+## [1.0.311] - 2026-12-10
+- Filters: show explicit nonlinear chips on missing-section-data cards and add a review page for currently complete linear games with no current section.
+
 ## [1.0.310] - 2026-12-10
 - Games: use a generic Completed label for nonlinear games without section data instead of implying their chapters or quests were tracked.
 

@@ -5,7 +5,7 @@ import { artFields, coverImage } from "../../lib/game-art";
 import { directusFetchItems, directusFieldChoiceMap, directusFieldChoices, isFamilySharingDisabled } from "../../lib/directus";
 import { getUrlPlatform, downloadLinks, isMissingDownloadLink, walkthroughLinks, walkthroughTextNotes, hasSteamDownloadLink } from "../../lib/download-link";
 import { hasMissingSectionData, isBacklogGame, isBacklogGameExcludingOnHold, isCurrentlyCompleteGame, isIncompleteGame } from "../../lib/avn-filters";
-import { bundleProgressSummary, effectiveSectionStyle, isSectionDataPresentNoProgress, sectionDataState } from "../../lib/game-bundles";
+import { bundleProgressSummary, effectiveSectionStyle, isLinearSectionDataPresentWithoutCurrentSection, isSectionDataPresentNoProgress, sectionDataState } from "../../lib/game-bundles";
 import { GAME_THUMB_FIELDS } from "../../lib/game-fields";
 import { hasSectionRenderCounts, sectionProgressSummary } from "../../lib/game-sections";
 import { hasVersionMismatch } from "../../lib/game-versions";
@@ -913,6 +913,9 @@ const sectionNoProgressActiveCount = (progressGames ?? []).filter((game) =>
   (game.player_status === "in_progress" || game.player_status === "on_hold")
   && isSectionDataPresentNoProgress(game),
 ).length;
+const linearCurrentlyCompleteNoCurrentSectionCount = (progressGames ?? []).filter(
+  (game) => isCurrentlyCompleteGame(game) && isLinearSectionDataPresentWithoutCurrentSection(game),
+).length;
 const partialProgressCount = (progressGames ?? []).filter((game) => {
   if (game.player_status === "waiting_for_update") return false;
   const percent = (bundleProgressSummary(game) ?? sectionProgressSummary(game))?.percent;
@@ -1171,6 +1174,7 @@ const dataCurationFilterEntries = [
   { label: "Section Data Present + Incomplete Progress (By Percent)", href: "/filters/section-style/incomplete-progress/index.html", count: partialProgressCount },
   { label: "Section Data Present + No Progress", href: "/filters/section-style/no-progress/index.html", count: sectionNoProgressCount },
   { label: "Section Data Present + No Progress (In Progress or On Hold)", href: "/filters/section-style/no-progress-in-progress/index.html", count: sectionNoProgressActiveCount },
+  { label: "Section Data Present + Currently Complete + Linear + No Current Section", href: "/filters/section-style/linear-currently-complete-no-current-section/index.html", count: linearCurrentlyCompleteNoCurrentSectionCount },
   ...genreTierCoverageEntries.map((entry) => ({
     label: `Tier List: ${entry.tierListTitle} - Missing + Genre: ${entry.genreName}`,
     href: `/filters/misc/genre-not-in-tier/${entry.genreSlug}/index.html`,
