@@ -2,7 +2,7 @@
   "name": "astro-jasmeralia",
   "type": "module",
   "private": true,
-  "version": "1.0.307",
+  "version": "1.0.308",
   "scripts": {
     "dev": "astro dev",
     "build": "astro build && pagefind --site dist",
@@ -36,6 +36,8 @@
     "defu": "^6.1.6",
     "brace-expansion": "^5.0.12",
     "minimatch": "^11.0.10",
-    "cross-spawn": "^7.1.0"
+    "cross-spawn": "^7.1.0",
+    "css-what": "^8.1.0",
+    "css-select": "^7.0.0"
   }
 }
