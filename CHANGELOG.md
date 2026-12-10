@@ -1,5 +1,8 @@
 # Changelog
 
+## [1.0.310] - 2026-12-10
+- Games: use a generic Completed label for nonlinear games without section data instead of implying their chapters or quests were tracked.
+
 ## [1.0.309] - 2026-12-10
 - Games: show zero progress when section data has no recorded progress, label linear progress with the current section title and section count, and hide the current-section render-chart marker for completed games.
 

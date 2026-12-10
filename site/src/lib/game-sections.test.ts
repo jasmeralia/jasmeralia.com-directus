@@ -330,6 +330,18 @@ describe("sectionProgressSummary", () => {
     })).toBeNull();
   });
 
+  it("uses a generic completed label for nonlinear games without section data", () => {
+    expect(sectionProgressSummary({
+      player_status: "completed",
+      section_style: "nonlinear",
+      sections: [],
+    })).toEqual({
+      label: "Completed (100%)",
+      title: "Completed",
+      percent: 100,
+    });
+  });
+
   it("ignores is_active for nonlinear progress even with multiple active quests", () => {
     expect(sectionProgressSummary({
       player_status: "in_progress",

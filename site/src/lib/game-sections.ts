@@ -176,8 +176,8 @@ export const sectionProgressSummary = (
     if (sections.length === 0) {
       if (entry.player_status !== "completed") return null;
       return {
-        label: `${nounPlural} completed (100%)`,
-        title: `${nounPlural} completed`,
+        label: "Completed (100%)",
+        title: "Completed",
         percent: 100,
       };
     }

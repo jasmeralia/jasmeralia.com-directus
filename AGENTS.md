@@ -56,7 +56,7 @@ Genre superset relationships are virtual site behavior configured in `site/src/l
 
 ## Progress displays
 
-Game cards and game detail pages show `0%` when section rows exist but no progress is recorded: a linear game has no `current_section`, or a nonlinear game has no completed sections. Once progress is recorded, linear progress is labeled with the current section row title and `X/Y <plural section noun> (Z%)`; nonlinear progress uses `X/Y <plural section noun> (Z%)`. Completed games remain at 100%. The render-count chart omits its gold current-section diamond for Completed games, while retaining it for Waiting for Update games.
+Game cards and game detail pages show `0%` when section rows exist but no progress is recorded: a linear game has no `current_section`, or a nonlinear game has no completed sections. Once progress is recorded, linear progress is labeled with the current section row title and `X/Y <plural section noun> (Z%)`; nonlinear progress uses `X/Y <plural section noun> (Z%)`. Completed games remain at 100%; when a completed game has no section rows, show the generic `Completed (100%)` label rather than implying untracked sections were completed. The render-count chart omits its gold current-section diamond for Completed games, while retaining it for Waiting for Update games.
 
 ## Game-library caches
 
