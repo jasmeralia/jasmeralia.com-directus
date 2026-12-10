@@ -240,7 +240,7 @@ describe("sectionProgressSummary", () => {
       current_section: null,
       sections: [{ number: 1, title: "One" }],
     })).toEqual({
-      label: "0%",
+      label: "0/1 Episodes (0%)",
       title: "0 of 1 Episodes completed",
       percent: 0,
     });
@@ -282,7 +282,7 @@ describe("sectionProgressSummary", () => {
         { number: 2, title: "Two", completed: false },
       ],
     })).toEqual({
-      label: "0%",
+      label: "0/2 Quests (0%)",
       title: "0 of 2 Quests completed",
       percent: 0,
     });

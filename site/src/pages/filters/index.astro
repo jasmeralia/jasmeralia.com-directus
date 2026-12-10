@@ -916,6 +916,9 @@ const sectionNoProgressActiveCount = (progressGames ?? []).filter((game) =>
 const linearCurrentlyCompleteNoCurrentSectionCount = (progressGames ?? []).filter(
   (game) => isCurrentlyCompleteGame(game) && isLinearSectionDataPresentWithoutCurrentSection(game),
 ).length;
+const sectionDataCurrentlyCompleteCount = (progressGames ?? []).filter(
+  (game) => isCurrentlyCompleteGame(game) && sectionDataState(game) === "present",
+).length;
 const partialProgressCount = (progressGames ?? []).filter((game) => {
   if (game.player_status === "waiting_for_update") return false;
   const percent = (bundleProgressSummary(game) ?? sectionProgressSummary(game))?.percent;
@@ -1175,6 +1178,7 @@ const dataCurationFilterEntries = [
   { label: "Section Data Present + No Progress", href: "/filters/section-style/no-progress/index.html", count: sectionNoProgressCount },
   { label: "Section Data Present + No Progress (In Progress or On Hold)", href: "/filters/section-style/no-progress-in-progress/index.html", count: sectionNoProgressActiveCount },
   { label: "Section Data Present + Currently Complete + Linear + No Current Section", href: "/filters/section-style/linear-currently-complete-no-current-section/index.html", count: linearCurrentlyCompleteNoCurrentSectionCount },
+  { label: "Section Data Present + Currently Complete", href: "/filters/section-data/present/currently-complete/index.html", count: sectionDataCurrentlyCompleteCount },
   ...genreTierCoverageEntries.map((entry) => ({
     label: `Tier List: ${entry.tierListTitle} - Missing + Genre: ${entry.genreName}`,
     href: `/filters/misc/genre-not-in-tier/${entry.genreSlug}/index.html`,

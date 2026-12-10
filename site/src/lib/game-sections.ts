@@ -190,7 +190,7 @@ export const sectionProgressSummary = (
       };
     }
     if (completedCount === 0) {
-      return { label: "0%", title: `0 of ${sections.length} ${nounPlural} completed`, percent: 0 };
+      return { label: `0/${sections.length} ${nounPlural} (0%)`, title: `0 of ${sections.length} ${nounPlural} completed`, percent: 0 };
     }
     const percent = questProgressPercent(completedCount, sections.length, entry.player_status);
     return {
@@ -227,7 +227,7 @@ export const sectionProgressSummary = (
   const noun = sectionNoun(entry.section_noun);
   const nounPlural = pluralizeNoun(noun);
   if (current === null) {
-    return { label: "0%", title: `0 of ${sections.length} ${nounPlural} completed`, percent: 0 };
+    return { label: `0/${sections.length} ${nounPlural} (0%)`, title: `0 of ${sections.length} ${nounPlural} completed`, percent: 0 };
   }
 
   const currentSection = sections.find((section) => section.number === current);
