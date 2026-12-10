@@ -44,6 +44,9 @@ export const isBacklogGame = (game: FilterGame | null | undefined): boolean =>
   !BACKLOG_EXCLUDED_GAME_STATUSES.has(game?.game_status ?? "")
   && !BACKLOG_EXCLUDED_PLAYER_STATUSES.has(game?.player_status ?? "");
 
+export const isBacklogGameExcludingOnHold = (game: FilterGame | null | undefined): boolean =>
+  isBacklogGame(game) && game?.player_status !== "on_hold";
+
 export const isCurrentlyCompleteGame = (game: FilterGame | null | undefined): boolean =>
   CURRENTLY_COMPLETE_PLAYER_STATUSES.has(game?.player_status ?? "");
 
