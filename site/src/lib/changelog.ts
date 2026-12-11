@@ -323,6 +323,8 @@ export type Revision = {
   item: string;
   collection: string;
   data: Record<string, unknown> | null;
+  /** Original sparse snapshot, retained when `data` is reconstructed. */
+  sourceData?: Record<string, unknown> | null;
   delta: Record<string, unknown> | null;
   activity: { id?: number; action: string; timestamp: string } | null;
 };
@@ -334,15 +336,15 @@ export function reconstructRevisionSnapshots(revisions: Revision[]): Revision[] 
   for (const revision of [...revisions].sort((left, right) => left.id - right.id)) {
     const item = String(revision.item);
     const previous = currentByItem.get(item) ?? {};
-    const delta = { ...(revision.delta ?? {}) };
-    if (typeof previous.title !== "string" && typeof revision.data?.title !== "string") {
-      delete delta.title;
-    }
-    const current = { ...previous, ...(revision.data ?? {}), ...delta };
+    const current = { ...previous, ...(revision.data ?? {}), ...(revision.delta ?? {}) };
     currentByRevision.set(revision.id, current);
     currentByItem.set(item, current);
   }
-  return revisions.map((revision) => ({ ...revision, data: currentByRevision.get(revision.id) ?? revision.data }));
+  return revisions.map((revision) => ({
+    ...revision,
+    sourceData: revision.data,
+    data: currentByRevision.get(revision.id) ?? revision.data,
+  }));
 }
 
 export type Activity = {
@@ -399,7 +401,7 @@ export async function fetchActivity(collection: string, actions: string | string
   const qs = new URLSearchParams({
     "filter[collection][_eq]": collection,
     "filter[action][_in]": Array.isArray(actions) ? actions.join(",") : actions,
-    "sort": "-timestamp",
+    "sort": "-timestamp,-id",
     "limit": String(limit),
     "fields": "id,action,collection,item,timestamp",
   });

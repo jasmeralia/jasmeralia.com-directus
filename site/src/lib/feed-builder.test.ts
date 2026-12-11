@@ -556,6 +556,48 @@ describe("buildFeedEntries", () => {
     expect(memberFetch).toContain("slug");
   });
 
+  it("keeps a bundle-member create even when its delta contains only a silent progress field", async () => {
+    mockDirectusFetch(feedRoutes({
+      games: [{ id: 30, title: "Saints & Sinners", slug: "saints-sinners" }],
+      bundleMembers: [{ id: 92, games_id: 30, slug: "episode-two", title: "Episode Two" }],
+      bundleMemberRevisions: [{
+        id: 92, item: "92", collection: "game_bundle_members",
+        data: { id: 92, games_id: 30, slug: "episode-two", title: "Episode Two" },
+        delta: { current_render: null },
+        activity: { id: 902, action: "create", timestamp: "2026-10-02T13:00:00Z" },
+      }],
+    }));
+    const entries = await buildFeedEntries();
+    expect(entries).toHaveLength(1);
+    expect(entries[0].title).toBe("Included Game Added - Episode Two");
+  });
+
+  it("keeps a game create even when its delta contains only a silent progress field", async () => {
+    mockDirectusFetch(feedRoutes({
+      gameRevisions: [{
+        id: 93, item: "93", collection: "games",
+        data: { title: "New Game", slug: "new-game" },
+        delta: { current_render: null },
+        activity: { id: 903, action: "create", timestamp: "2026-10-02T14:00:00Z" },
+      }],
+    }));
+    const entries = await buildFeedEntries();
+    expect(entries).toHaveLength(1);
+    expect(entries[0].title).toBe("Game Added: New Game");
+  });
+
+  it("uses an earlier sparse title delta when describing a later rename", async () => {
+    mockDirectusFetch(feedRoutes({
+      gameRevisions: [
+        { id: 2, item: "94", collection: "games", data: null, delta: { title: "Renamed" }, activity: { id: 904, action: "update", timestamp: "2026-10-02T15:00:00Z" } },
+        { id: 1, item: "94", collection: "games", data: null, delta: { title: "Original" }, activity: { id: 903, action: "update", timestamp: "2026-10-02T14:00:00Z" } },
+      ],
+    }));
+    const entries = await buildFeedEntries();
+    expect(entries).toHaveLength(1);
+    expect(entries[0].description).toBe("**Title**: Original → Renamed");
+  });
+
   it("emits mixed game revisions without version-field description lines", async () => {
     mockDirectusFetch(feedRoutes({
       gameRevisions: [

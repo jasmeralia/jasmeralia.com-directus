@@ -561,8 +561,10 @@ describe("changelog Directus helpers", () => {
     const second = new URL(String(fetchMock.mock.calls[1][0]));
     expect(first.searchParams.get("filter[action][_in]")).toBe("create");
     expect(first.searchParams.get("limit")).toBe("3");
+    expect(first.searchParams.get("sort")).toBe("-timestamp,-id");
     expect(second.searchParams.get("filter[action][_in]")).toBe("create,update");
     expect(second.searchParams.get("limit")).toBe("4");
+    expect(second.searchParams.get("sort")).toBe("-timestamp,-id");
   });
 
   it("avoids a request for an empty item set and maps fetched items by numeric ID", async () => {

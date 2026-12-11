@@ -1,5 +1,8 @@
 # Changelog
 
+## [1.0.324] - 2026-12-10
+- History and feeds: preserve sparse title changes, keep create events outside silent-progress filtering, and break activity timestamp ties by ID before applying feed limits.
+
 ## [1.0.323] - 2026-12-10
 - History and feeds: reconstruct sparse game and bundle-member snapshots, filter silent progress writes before applying visible-event caps, and use activity IDs to order tied game events consistently.
 - Feeds: include bundle-member slugs in event metadata for unambiguous progress labels.

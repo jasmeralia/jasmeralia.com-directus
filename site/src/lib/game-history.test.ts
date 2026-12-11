@@ -48,6 +48,19 @@ describe("buildGameHistory", () => {
     expect(progressEntry?.bodyHtml).toContain("Opening (1/1, 0%) → Opening (1/1, 25%)");
   });
 
+  it("preserves sparse title deltas when reconstructing revision snapshots", () => {
+    const entries = buildGameHistory({
+      gameId: 7,
+      reviews: [], tierEntries: [], links: [], bundleMembers: [],
+      ...emptyHistoryInputs(),
+      allGameRevisions: [
+        { id: 2, item: "7", collection: "games", data: null, delta: { title: "Renamed" }, activity: { action: "update", timestamp: "2026-10-02T12:00:00Z" } },
+        { id: 1, item: "7", collection: "games", data: null, delta: { title: "Original" }, activity: { action: "update", timestamp: "2026-10-01T12:00:00Z" } },
+      ],
+    });
+    expect(entries[0].bodyHtml).toContain("<strong>Title</strong>: Original → Renamed");
+  });
+
   it("shows available-content context for waiting game creation and later section edits without rows", () => {
     const entries = buildGameHistory({
       gameId: 7,
