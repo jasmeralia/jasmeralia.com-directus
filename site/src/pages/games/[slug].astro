@@ -5,8 +5,8 @@ import { formatDate } from "../../lib/date";
 import { artFields, artTabFields, buildArtTab, coverImage } from "../../lib/game-art";
 import { downloadLinks, otherLinks, otherLinkText, walkthroughLinks, walkthroughTextNotes, getLinkMeta, steamDbAppUrl } from "../../lib/download-link";
 import { buildGameHistory } from "../../lib/game-history";
-import { effectiveSectionStyle, orderedBundleMembers, type GameBundleMember } from "../../lib/game-bundles";
-import { directGameSections, directGameSectionsByPosition, groupSectionsByCategory, isSectionCategoryComplete, isSectionComplete, orderedSections, pluralizeNoun, sectionNoun, sectionProgressSummary, sectionRenderCountLabel, type GameSection } from "../../lib/game-sections";
+import { effectiveSectionStyle, orderedBundleMembers, shouldShowParentWaitingProgress, type GameBundleMember } from "../../lib/game-bundles";
+import { directGameSections, directGameSectionsByPosition, groupSectionsByCategory, isSectionCategoryComplete, isSectionComplete, orderedSections, pluralizeNoun, sectionCategoryCompletionPercent, sectionNoun, sectionProgressSummary, sectionRenderCountLabel, type GameSection } from "../../lib/game-sections";
 import { fetchActivity, fetchRevisions } from "../../lib/changelog";
 import { relationId, type SectionParent } from "../../lib/section-events";
 import { compareLabels } from "../../lib/list-format";
@@ -67,6 +67,7 @@ export async function getStaticPaths() {
     'section_style',
     'section_noun',
     'current_section',
+    'current_render',
     'sections.id',
     'sections.number',
     'sections.sort',
@@ -102,6 +103,7 @@ export async function getStaticPaths() {
     'bundle_members.section_data_status',
     'bundle_members.section_noun',
     'bundle_members.current_section',
+    'bundle_members.current_render',
     'bundle_members.sections.id',
     'bundle_members.sections.number',
     'bundle_members.sections.title',
@@ -530,7 +532,15 @@ const coverStackStyle = [
       .section-render-count{font-size:.8em;opacity:.72;}
       .quest-category{margin-top:1rem;}
       .quest-category:first-child{margin-top:.5rem;}
-      .quest-category-title{margin:0 0 .3rem;font-size:.85rem;opacity:.8;text-transform:uppercase;letter-spacing:.06em;}
+      .quest-category-title{margin:0;font-size:.85rem;opacity:.8;text-transform:uppercase;letter-spacing:.06em;}
+      .section-quest-group{display:block;border:1px solid #292929;border-radius:8px;padding:.55rem .7rem;background:#0b0b0b;}
+      .section-quest-group summary{cursor:pointer;display:flex;align-items:center;gap:.45rem;}
+      .category-progress{margin-left:auto;font-size:.8rem;opacity:.78;text-transform:none;letter-spacing:normal;}
+      .section-display-controls{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:.6rem;margin:.75rem 0;}
+      .section-filter-controls,.section-group-controls{display:flex;flex-wrap:wrap;align-items:center;gap:.4rem;}
+      .section-display-controls button{border:1px solid #555;border-radius:5px;background:#222;color:#eaeaea;padding:.25rem .55rem;cursor:pointer;}
+      .section-display-controls button[aria-pressed="true"]{border-color:#8c58ff;background:#30234a;}
+      .section-display-controls button:focus-visible,.quest-category summary:focus-visible{outline:2px solid #8c58ff;outline-offset:2px;}
       .category-complete{margin-left:.5rem;padding:.08rem .35rem;border:1px solid #315f38;border-radius:999px;color:#71bd7d;font-size:.68rem;letter-spacing:normal;text-transform:none;}
       .quest-list li{list-style:disc;margin-left:1.1rem;padding:.15rem .5rem;}
       .quest-list .quest-completed{opacity:.6;text-decoration:line-through;}
@@ -896,8 +906,12 @@ const coverStackStyle = [
                         <div class="bundle-member-meta">
                           {member.player_status === "in_progress" && memberCurrent === null
                             ? `In Progress - Current ${memberNoun.toLowerCase()} unknown`
-                            : memberCurrent !== null
+                          : member.player_status === "waiting_for_update"
+                          ? (memberProgress ? null : "Available content: 100%")
+                            : memberCurrent !== null && memberSections.length > 0
                             ? `Currently on ${memberNoun} ${memberCurrent} of ${memberSections.length}`
+                            : memberCurrent !== null
+                            ? `Currently on ${memberNoun} ${memberCurrent}`
                             : `${memberSections.length} ${pluralizeNoun(memberNoun)}`}
                         </div>
                       ) : sectionStatus === "not_applicable" ? (
@@ -907,7 +921,7 @@ const coverStackStyle = [
                       )}
                     </div>
                   </div>
-                  {sectionStatus === "tracked" && memberSections.length > 0 ? (
+                  {memberProgress && (sectionStatus === "tracked" || member.player_status === "waiting_for_update") ? (
                     <GameSectionProgress progress={memberProgress} />
                   ) : null}
                   {sectionStatus === "tracked" && memberSections.length > 0 ? (
@@ -965,20 +979,33 @@ const coverStackStyle = [
       ) : null}
 
       {isNonlinear ? (
-        displaySections.length > 0 ? (
+        displaySections.length > 0 || shouldShowParentWaitingProgress(game.player_status, bundleMembers) ? (
           <div class="section panel">
-            <div class="label">{pluralizeNoun(noun)}</div>
+            <div class="label">{displaySections.length > 0 ? pluralizeNoun(noun) : "Progress"}</div>
             <GameSectionProgress progress={directProgress} />
+            {displaySections.length > 0 ? (
+              <div class="section-display-controls" aria-label="Section display controls">
+                <div class="section-filter-controls" role="group" aria-label="Filter quests">
+                  <button type="button" data-section-filter="all" aria-pressed="true">All</button>
+                  <button type="button" data-section-filter="incomplete" aria-pressed="false">Incomplete</button>
+                  <button type="button" data-section-filter="complete" aria-pressed="false">Complete</button>
+                  <button type="button" data-section-filter="active" aria-pressed="false">Active</button>
+                  <span class="section-filter-count" aria-live="polite"></span>
+                </div>
+                <div class="section-group-controls" role="group" aria-label="Expand or collapse quest groups">
+                  <button type="button" data-section-groups="expand">Expand all</button>
+                  <button type="button" data-section-groups="collapse">Collapse all</button>
+                </div>
+              </div>
+            ) : null}
             {sectionGroups.map((group) => (
-              <div class="quest-category">
-                {group.category ? (
-                  <h4 class="quest-category-title">
-                    {group.category}
-                    {isSectionCategoryComplete(group.sections, game) ? (
-                      <span class="category-complete">Complete</span>
-                    ) : null}
-                  </h4>
-                ) : null}
+              <details class="quest-category section-quest-group" open data-section-group>
+                <summary class="quest-category-title">
+                  {group.category ?? "Ungrouped"}
+                  {isSectionCategoryComplete(group.sections, game) ? (
+                    <span class="category-complete">Complete</span>
+                  ) : <span class="category-progress">{sectionCategoryCompletionPercent(group.sections)}%</span>}
+                </summary>
                 <ul class="sections-list quest-list">
                   {group.sections.map((section) => (
                     <li
@@ -987,6 +1014,9 @@ const coverStackStyle = [
                         "is-ending": section.is_ending,
                         "current-section": section.is_active && !isSectionComplete(section, game),
                       }}
+                      data-section-row
+                      data-completed={section.completed ? "true" : "false"}
+                      data-active={section.is_active ? "true" : "false"}
                     >
                       {section.title}
                       {section.is_ending ? <span class="quest-ending-badge">(Ending)</span> : null}
@@ -994,13 +1024,13 @@ const coverStackStyle = [
                     </li>
                   ))}
                 </ul>
-              </div>
+              </details>
             ))}
           </div>
         ) : null
-      ) : sections.length > 0 ? (
+      ) : sections.length > 0 || shouldShowParentWaitingProgress(game.player_status, bundleMembers) ? (
         <div class="section panel">
-          <div class="label">{pluralizeNoun(noun)}</div>
+          <div class="label">{sections.length > 0 ? pluralizeNoun(noun) : "Progress"}</div>
           {directProgress ? (
             <GameSectionProgress progress={directProgress} />
           ) : (
@@ -1122,6 +1152,50 @@ const coverStackStyle = [
 </BaseLayout>
 
 <script>
+  import { matchesSectionRowFilter, type SectionRowFilter } from "../../lib/game-sections";
+  (() => {
+    const filterButtons = Array.from(document.querySelectorAll<HTMLButtonElement>("[data-section-filter]"));
+    const groupButtons = Array.from(document.querySelectorAll<HTMLButtonElement>("[data-section-groups]"));
+    const groups = Array.from(document.querySelectorAll<HTMLDetailsElement>("[data-section-group]"));
+    if (!filterButtons.length || !groups.length) return;
+
+    const updateFilter = (filter: SectionRowFilter) => {
+      let visible = 0;
+      for (const group of groups) {
+        const rows = Array.from(group.querySelectorAll<HTMLElement>("[data-section-row]"));
+        let groupVisible = 0;
+        for (const row of rows) {
+          const matches = matchesSectionRowFilter({
+            completed: row.dataset.completed === "true",
+            is_active: row.dataset.active === "true",
+          }, filter);
+          row.hidden = !matches;
+          if (matches) groupVisible += 1;
+        }
+        group.hidden = groupVisible === 0;
+        visible += groupVisible;
+      }
+      for (const button of filterButtons) {
+        const selected = button.dataset.sectionFilter === filter;
+        button.setAttribute("aria-pressed", String(selected));
+      }
+      const count = document.querySelector<HTMLElement>(".section-filter-count");
+      if (count) count.textContent = `${visible} quests`;
+    };
+
+    for (const button of filterButtons) {
+      button.addEventListener("click", () => updateFilter((button.dataset.sectionFilter ?? "all") as SectionRowFilter));
+    }
+    for (const button of groupButtons) {
+      button.addEventListener("click", () => {
+        const expanded = button.dataset.sectionGroups === "expand";
+        for (const group of groups) {
+          if (!group.hidden) group.open = expanded;
+        }
+      });
+    }
+    updateFilter("all");
+  })();
   (() => {
     const collapseToggle = document.querySelector<HTMLButtonElement>(".synopsis-collapse-toggle");
     const content = document.getElementById("synopsis-content");

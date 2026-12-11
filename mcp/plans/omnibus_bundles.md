@@ -712,16 +712,22 @@ Keep parent `player_status` as the status border source.
 
 Bundle progress text:
 
-1. If exactly one member is `in_progress` or `on_hold`:
+1. If one or more members are Waiting for Update while any member is active:
+   show the up-to-date member count and the section progress for tracked active
+   members. When every member's progress is known, the bar is the rounded mean
+   of each member's percentage (completed/waiting = 100%, not-started/planned =
+   0%); if an active member has no usable progress data, fall back to the
+   up-to-date member share.
+2. If exactly one member is `in_progress` or `on_hold` and none are Waiting:
    - With known current section:
      `<title>: <noun> <current>/<total>` with a progress bar using the shared
      half-credit formula from `sectionProgressPercent` (current section counts
      at 50% for these statuses)
    - Without known current section:
      `<title>: In Progress`
-2. If multiple members are `in_progress` or `on_hold`:
+3. If multiple members are `in_progress` or `on_hold` and none are Waiting:
    `<count> included games in progress`
-3. Otherwise:
+4. Otherwise:
    `<completed count> of <member count> included games completed`
 
 This bundle block replaces the existing single-game `showProgress` block in the

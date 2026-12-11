@@ -13,10 +13,75 @@ const emptyHistoryInputs = () => ({
 });
 
 describe("buildGameHistory", () => {
+  it("reconstructs sparse current-render snapshots for history progress", () => {
+    const entries = buildGameHistory({
+      gameId: 7,
+      reviews: [], tierEntries: [], links: [], bundleMembers: [],
+      sections: [{ id: 1, number: 1, title: "Opening", render_count: 100 }],
+      sectionMeta: { style: "linear", noun: "Chapter" },
+      ...emptyHistoryInputs(),
+      allGameRevisions: [
+        { id: 3, item: "7", collection: "games", data: { current_render: 25 }, delta: { current_render: 25 }, activity: { action: "update", timestamp: "2026-10-03T12:00:00Z" } },
+        { id: 2, item: "7", collection: "games", data: { current_render: 0 }, delta: { current_render: 0 }, activity: { action: "update", timestamp: "2026-10-02T12:00:00Z" } },
+        { id: 1, item: "7", collection: "games", data: { title: "Game", player_status: "in_progress", current_section: 1, current_render: 0 }, delta: {}, activity: { action: "create", timestamp: "2026-10-01T12:00:00Z" } },
+      ],
+    });
+    expect(entries[0].bodyHtml).toContain("Current Progress");
+    expect(entries[0].bodyHtml).toContain("Opening (1/1, 0%) → Opening (1/1, 25%)");
+  });
+
+  it("reconstructs sparse bundle-member render snapshots in history", () => {
+    const entries = buildGameHistory({
+      gameId: 7,
+      reviews: [], tierEntries: [], links: [],
+      bundleMembers: [{ id: 41, title: "Included Story", sectionNoun: "Episode", sections: [
+        { id: 1, number: 1, title: "Opening", render_count: 100 },
+      ] }],
+      ...emptyHistoryInputs(),
+      allBundleMemberRevisions: [
+        { id: 3, item: "41", collection: "game_bundle_members", data: { current_render: 25 }, delta: { current_render: 25 }, activity: { action: "update", timestamp: "2026-10-03T12:00:00Z" } },
+        { id: 2, item: "41", collection: "game_bundle_members", data: { current_render: 0 }, delta: { current_render: 0 }, activity: { action: "update", timestamp: "2026-10-02T12:00:00Z" } },
+        { id: 1, item: "41", collection: "game_bundle_members", data: { id: 41, games_id: 7, title: "Included Story", player_status: "in_progress", current_section: 1, current_render: 0 }, delta: {}, activity: { action: "create", timestamp: "2026-10-01T12:00:00Z" } },
+      ],
+    });
+    const progressEntry = entries.find((entry) => entry.bodyHtml.includes("Current Progress"));
+    expect(progressEntry?.bodyHtml).toContain("Opening (1/1, 0%) → Opening (1/1, 25%)");
+  });
+
+  it("preserves sparse title deltas when reconstructing revision snapshots", () => {
+    const entries = buildGameHistory({
+      gameId: 7,
+      reviews: [], tierEntries: [], links: [], bundleMembers: [],
+      ...emptyHistoryInputs(),
+      allGameRevisions: [
+        { id: 2, item: "7", collection: "games", data: null, delta: { title: "Renamed" }, activity: { action: "update", timestamp: "2026-10-02T12:00:00Z" } },
+        { id: 1, item: "7", collection: "games", data: null, delta: { title: "Original" }, activity: { action: "update", timestamp: "2026-10-01T12:00:00Z" } },
+      ],
+    });
+    expect(entries[0].bodyHtml).toContain("<strong>Title</strong>: Original → Renamed");
+  });
+
+  it("shows available-content context for waiting game creation and later section edits without rows", () => {
+    const entries = buildGameHistory({
+      gameId: 7,
+      reviews: [], tierEntries: [], links: [], bundleMembers: [],
+      enumChoices: { player_status: [{ value: "waiting_for_update", label: "Waiting for Update" }] },
+      ...emptyHistoryInputs(),
+      allGameRevisions: [
+        { id: 2, item: "7", collection: "games", data: { title: "Waiting", player_status: "waiting_for_update", current_section: 2 }, delta: { current_section: 2 }, activity: { action: "update", timestamp: "2026-10-02T12:00:00Z" } },
+        { id: 1, item: "7", collection: "games", data: { title: "Waiting", player_status: "waiting_for_update" }, delta: { player_status: "waiting_for_update" }, activity: { action: "create", timestamp: "2026-10-01T12:00:00Z" } },
+      ],
+    });
+    expect(entries).toHaveLength(2);
+    expect(entries[0].bodyHtml).toContain("latest tracked section: Chapter 2");
+    expect(entries[1].bodyHtml).toContain("no chapters are tracked");
+    expect(entries[1].bodyHtml).toContain('<a href="/played_statuses/waiting_for_update/index.html">Waiting for Update</a>');
+  });
+
   it("includes music list and track runs without exposing track metadata", () => {
     const entries = buildGameHistory({
       gameId: 7,
-      reviews: [], tierEntries: [], links: [], bundleMembers: [], genreLinks: [],
+      reviews: [], tierEntries: [], links: [], bundleMembers: [],
       musicLists: [{ id: 90, games_id: 7, title: "Soundtrack" }],
       ...emptyHistoryInputs(),
       allMusicListRevisions: [
@@ -716,6 +781,17 @@ describe("deltaLinesToHtml", () => {
     });
 
     expect(html).toContain('<a href="/played_statuses/playing_now/index.html">Playing Now</a>');
+  });
+
+  it("keeps waiting status link text exact and renders available-content context separately", () => {
+    const html = deltaLinesToHtml(
+      "**Play Status**: In Progress → Waiting for Update\n**Available Content**: 100% (no section rows are tracked)",
+      {},
+      { player_status: [{ value: "waiting_for_update", label: "Waiting for Update" }] },
+    );
+    expect(html).toContain('<a href="/played_statuses/waiting_for_update/index.html">Waiting for Update</a>');
+    expect(html).toContain("<strong>Available Content</strong>: 100% (no section rows are tracked)");
+    expect(html).not.toContain("available content: 100%;");
   });
 
   it("links genres by name and leaves unknown genres as text", () => {

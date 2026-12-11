@@ -1,7 +1,7 @@
 import type { DirectusFile } from "./directus";
 import type { GameArtRow } from "./game-art";
 import type { GameSection } from "./game-sections";
-import { directGameSections, pluralizeNoun, sectionNoun, sectionProgressPercent } from "./game-sections";
+import { directGameSections, pluralizeNoun, sectionNoun, sectionProgressPercent, sectionProgressSummary } from "./game-sections";
 import { compareLabels } from "./list-format";
 
 export type BundleSectionDataStatus = "unknown" | "not_applicable" | "tracked";
@@ -26,6 +26,7 @@ export type GameBundleMember = {
   section_data_status?: BundleSectionDataStatus | null;
   section_noun?: string | null;
   current_section?: number | null;
+  current_render?: number | null;
   sections?: GameSection[] | null;
   source_game_id?: BundleSourceGame | number | null;
 };
@@ -53,6 +54,11 @@ export const orderedBundleMembers = (
 export const hasBundleMembers = (
   game: BundleAwareGame | null | undefined,
 ): boolean => (game?.bundle_members ?? []).length > 0;
+
+export const shouldShowParentWaitingProgress = (
+  playerStatus: string | null | undefined,
+  members: GameBundleMember[] | null | undefined,
+): boolean => playerStatus === "waiting_for_update" && (members ?? []).length === 0;
 
 export const sectionDataState = (
   game: BundleAwareGame | null | undefined,
@@ -133,6 +139,23 @@ export const isLinearSectionDataPresentWithoutCurrentSection = (
   && game?.section_style === "linear"
   && typeof game?.current_section !== "number";
 
+// Flags complete/waiting linear entries whose tracked position is behind the
+// last direct section row. This catches stale ordinals after section research
+// inserts or splits rows. Bundle parents keep progress on their members.
+export const isLinearCurrentlyCompleteBeforeLastSection = (
+  game:
+    | (BundleAwareGame & { section_style?: string | null; current_section?: number | null })
+    | null
+    | undefined,
+): boolean => {
+  if (!game || hasBundleMembers(game) || game.section_style !== "linear") return false;
+  if (typeof game.current_section !== "number" || !Number.isInteger(game.current_section)) return false;
+  const sections = directGameSections(game.sections);
+  if (!sections.length) return false;
+  const lastSection = Math.max(...sections.map((section) => section.number));
+  return game.current_section < lastSection;
+};
+
 export type SectionStyleAwareGame = BundleAwareGame & {
   section_style?: string | null;
 };
@@ -158,6 +181,38 @@ export const bundleProgressSummary = (
     (member) => member.player_status === "in_progress"
       || member.player_status === "on_hold",
   );
+  const completed = members.filter(
+    (member) => member.player_status === "completed",
+  ).length;
+  const waiting = members.filter(
+    (member) => member.player_status === "waiting_for_update",
+  ).length;
+  const upToDate = completed + waiting;
+
+  if (active.length > 0 && waiting > 0) {
+    const activeSummaries = active.map((member) => ({
+      member,
+      progress: sectionProgressSummary(member, { nested: true }),
+    }));
+    const activeDetails = activeSummaries
+      .filter(({ progress }) => progress !== null)
+      .map(({ member, progress }) => `${member.title}: ${progress!.label}`);
+    const label = `${upToDate} of ${members.length} included games up to date; ${active.length} in progress${activeDetails.length ? ` (${activeDetails.join("; ")})` : ""}`;
+    const knownPercents = members.map((member) => {
+      if (member.player_status === "completed" || member.player_status === "waiting_for_update") return 100;
+      if (member.player_status === "not_started" || member.player_status === "plan_to_play") return 0;
+      return sectionProgressSummary(member, { nested: true })?.percent ?? null;
+    });
+    const percent = knownPercents.every((value): value is number => value !== null)
+      ? Math.round(knownPercents.reduce((sum, value) => sum + value, 0) / members.length)
+      : Math.round((upToDate / members.length) * 100);
+    return {
+      label,
+      title: label,
+      percent,
+    };
+  }
+
   if (active.length === 1) {
     const member = active[0];
     const total = member.sections?.length ?? 0;
@@ -173,6 +228,7 @@ export const bundleProgressSummary = (
         member.player_status,
         currentSection?.completed ?? false,
         member.sections,
+        member.current_render,
       );
       return {
         label: `${member.title}: ${noun} ${current}/${total}`,
@@ -192,13 +248,37 @@ export const bundleProgressSummary = (
     return { label, title: label, percent: null };
   }
 
-  const completed = members.filter(
-    (member) => member.player_status === "completed",
-  ).length;
-  const label = `${completed} of ${members.length} included games completed`;
+  if (members.length === 1 && waiting === 1) {
+    const member = members.find((item) => item.player_status === "waiting_for_update")!;
+    const progress = sectionProgressSummary(member, { nested: true });
+    if (progress) {
+      return {
+        label: `${member.title}: ${progress.label}`,
+        title: `${member.title}: ${progress.title}`,
+        percent: progress.percent,
+      };
+    }
+    return {
+      label: `${member.title}: Available content: 100%`,
+      title: `${member.title}: All currently available content played`,
+      percent: 100,
+    };
+  }
+
+  if (upToDate === members.length) {
+    if (waiting === 0) {
+      const label = `${completed} of ${members.length} included games completed`;
+      return { label, title: label, percent: 100 };
+    }
+    const label = `${upToDate} of ${members.length} included games up to date (100%)`;
+    return { label, title: label, percent: 100 };
+  }
+  const label = waiting > 0
+    ? `${upToDate} of ${members.length} included games up to date`
+    : `${completed} of ${members.length} included games completed`;
   return {
     label,
     title: label,
-    percent: Math.round((completed / members.length) * 100),
+    percent: Math.round(((waiting > 0 ? upToDate : completed) / members.length) * 100),
   };
 };

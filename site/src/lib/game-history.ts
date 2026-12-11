@@ -2,6 +2,7 @@ import {
   ENUM_LABEL,
   fmtDelta,
   fmtNewGame,
+  reconstructRevisionSnapshots,
   type EnumFieldLabels,
   type Activity,
   type Revision,
@@ -220,12 +221,16 @@ export function buildGameHistory(params: {
   const linkIds = params.links.map((link) => link.id);
   const bundleMemberIds = params.bundleMembers.map((member) => member.id);
 
-  const gameRevisions = scopedRevisions(params.allGameRevisions, [params.gameId]);
+  const gameRevisions = reconstructRevisionSnapshots(
+    scopedRevisions(params.allGameRevisions, [params.gameId]),
+  );
   const reviewRevisions = scopedRevisions(params.allReviewRevisions, reviewIds);
   const tierCreateActivities = scopedActivity(params.allTierCreateActivities, tierEntryIds);
   const tierRevisions = scopedRevisions(params.allTierRevisions, tierEntryIds);
   const linkActivities = scopedActivity(params.allLinkActivities, linkIds);
-  const bundleMemberRevisions = scopedRevisions(params.allBundleMemberRevisions, bundleMemberIds);
+  const bundleMemberRevisions = reconstructRevisionSnapshots(
+    scopedRevisions(params.allBundleMemberRevisions, bundleMemberIds),
+  );
   const sectionIndex = indexSectionRevisions(
     params.allSectionRevisions ?? [],
     params.allSectionRowParents,

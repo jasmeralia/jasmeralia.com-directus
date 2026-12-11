@@ -6,10 +6,12 @@ import {
   groupSectionsByCategory,
   isSectionCategoryComplete,
   isSectionComplete,
+  matchesSectionRowFilter,
   orderedSections,
   pluralizeNoun,
   questProgressPercent,
   sectionNoun,
+  sectionCategoryCompletionPercent,
   sectionProgressPercent,
   sectionProgressSummary,
   type GameSection,
@@ -115,6 +117,27 @@ describe("game section helpers", () => {
     expect(isSectionCategoryComplete(partial, entry)).toBe(false);
     expect(isSectionCategoryComplete([], entry)).toBe(false);
   });
+
+  it("calculates category completion from factual nonlinear row flags", () => {
+    expect(sectionCategoryCompletionPercent([
+      { number: 1, title: "Done", completed: true },
+      { number: 2, title: "Open", completed: false },
+      { number: 3, title: "Unrecorded" },
+    ])).toBe(33);
+    expect(sectionCategoryCompletionPercent([{ number: 1, title: "Open" }])).toBe(0);
+    expect(sectionCategoryCompletionPercent([])).toBe(0);
+  });
+
+  it("filters nonlinear rows by completion flags and is_active independently", () => {
+    const activeCompleted = { completed: true, is_active: true };
+    const inactiveOpen = { completed: false, is_active: false };
+    expect(matchesSectionRowFilter(activeCompleted, "all")).toBe(true);
+    expect(matchesSectionRowFilter(activeCompleted, "complete")).toBe(true);
+    expect(matchesSectionRowFilter(activeCompleted, "active")).toBe(true);
+    expect(matchesSectionRowFilter(activeCompleted, "incomplete")).toBe(false);
+    expect(matchesSectionRowFilter(inactiveOpen, "incomplete")).toBe(true);
+    expect(matchesSectionRowFilter(inactiveOpen, "active")).toBe(false);
+  });
 });
 
 describe("sectionProgressPercent", () => {
@@ -123,8 +146,8 @@ describe("sectionProgressPercent", () => {
     expect(sectionProgressPercent(2, 10, "on_hold")).toBe(15);
   });
 
-  it("uses the upper boundary for other active statuses", () => {
-    expect(sectionProgressPercent(2, 10, "waiting_for_update")).toBe(20);
+  it("treats waiting for update as complete and uses the upper boundary for unknown statuses", () => {
+    expect(sectionProgressPercent(2, 10, "waiting_for_update")).toBe(100);
     expect(sectionProgressPercent(2, 10, null)).toBe(20);
   });
 
@@ -143,7 +166,7 @@ describe("sectionProgressPercent", () => {
     expect(sectionProgressPercent(2, 10, "in_progress", true)).toBe(20);
     expect(sectionProgressPercent(2, 10, "on_hold", true)).toBe(20);
     expect(sectionProgressPercent(2, 10, "in_progress", false)).toBe(15);
-    expect(sectionProgressPercent(2, 10, "waiting_for_update", true)).toBe(20);
+    expect(sectionProgressPercent(2, 10, "waiting_for_update", true)).toBe(100);
   });
 
   it("weights linear progress by render counts when every section has a count", () => {
@@ -154,8 +177,46 @@ describe("sectionProgressPercent", () => {
     ];
 
     expect(sectionProgressPercent(2, 3, "in_progress", false, sections)).toBe(30);
-    expect(sectionProgressPercent(2, 3, "waiting_for_update", false, sections)).toBe(40);
+    expect(sectionProgressPercent(2, 3, "waiting_for_update", false, sections)).toBe(100);
     expect(sectionProgressPercent(2, 3, "in_progress", true, sections)).toBe(40);
+  });
+
+  it("uses valid current-render progress, including zero, and clamps it to the section", () => {
+    const sections: GameSection[] = [
+      { number: 1, title: "One", render_count: 100 },
+      { number: 2, title: "Two", render_count: 100 },
+      { number: 3, title: "Three", render_count: 300 },
+    ];
+
+    expect(sectionProgressPercent(2, 3, "in_progress", false, sections, 0)).toBe(20);
+    expect(sectionProgressPercent(2, 3, "in_progress", false, sections, 25)).toBe(25);
+    expect(sectionProgressPercent(2, 3, "in_progress", false, sections, 500)).toBe(40);
+  });
+
+  it("uses a known active-section render count when other section counts are missing", () => {
+    expect(sectionProgressPercent(2, 3, "in_progress", false, [
+      { number: 1, title: "One" },
+      { number: 2, title: "Two", render_count: 100 },
+      { number: 3, title: "Three" },
+    ], 25)).toBe(42);
+  });
+
+  it("keeps estimated progress for invalid current renders and ignores the override for completed or waiting games", () => {
+    const sections: GameSection[] = [
+      { number: 1, title: "One", render_count: 100 },
+      { number: 2, title: "Two", render_count: 100 },
+      { number: 3, title: "Three", render_count: 300 },
+    ];
+
+    expect(sectionProgressPercent(2, 3, "in_progress", false, sections, -1)).toBe(30);
+    expect(sectionProgressPercent(2, 3, "in_progress", false, sections, 10.5)).toBe(30);
+    expect(sectionProgressPercent(2, 3, "waiting_for_update", false, sections, 0)).toBe(100);
+    expect(sectionProgressPercent(2, 3, "completed", false, sections, 0)).toBe(100);
+    expect(sectionProgressPercent(2, 3, "in_progress", false, [
+      ...sections.slice(0, 1),
+      { number: 2, title: "Two", render_count: 0 },
+      ...sections.slice(2),
+    ], 10)).toBe(25);
   });
 
   it("uses section-count progress if any render count is missing", () => {
@@ -166,6 +227,46 @@ describe("sectionProgressPercent", () => {
     ];
 
     expect(sectionProgressPercent(2, 3, "in_progress", false, sections)).toBe(50);
+  });
+
+  it("uses an active section render override with section-count fallback when another count is missing", () => {
+    const sections: GameSection[] = [
+      { number: 1, title: "One", render_count: 100 },
+      { number: 2, title: "Two", render_count: 100 },
+      { number: 3, title: "Three" },
+    ];
+
+    expect(sectionProgressPercent(2, 3, "in_progress", false, sections, 25)).toBe(42);
+  });
+
+  it("gives completed current sections full credit before applying a render override", () => {
+    const sections: GameSection[] = [
+      { number: 1, title: "One", render_count: 100 },
+      { number: 2, title: "Two", render_count: 100, completed: true },
+      { number: 3, title: "Three", render_count: 300 },
+    ];
+
+    expect(sectionProgressPercent(2, 3, "in_progress", true, sections, 0)).toBe(40);
+  });
+
+  it("treats waiting for update as complete through the current content, including without a current section", () => {
+    const sections: GameSection[] = [
+      { number: 1, title: "One" },
+      { number: 2, title: "Two" },
+      { number: 3, title: "Three" },
+    ];
+
+    expect(sectionProgressPercent(1, 3, "waiting_for_update", false, sections, 0)).toBe(100);
+    expect(sectionProgressSummary({
+      player_status: "waiting_for_update",
+      section_noun: "Episode",
+      current_section: null,
+      sections,
+    })).toEqual({
+      label: "Available content: 100%",
+      title: "All currently available content played; section tracker has no current section across 3 Episodes",
+      percent: 100,
+    });
   });
 });
 
@@ -215,6 +316,27 @@ describe("sectionProgressSummary", () => {
     });
   });
 
+  it("uses current-render progress for linear games and ignores it for nonlinear games", () => {
+    const sections = [
+      { number: 1, title: "One", render_count: 100 },
+      { number: 2, title: "Two", render_count: 100 },
+      { number: 3, title: "Three", render_count: 300 },
+    ];
+    expect(sectionProgressSummary({
+      player_status: "in_progress",
+      current_section: 2,
+      current_render: 25,
+      sections,
+    })?.percent).toBe(25);
+    expect(sectionProgressSummary({
+      section_style: "nonlinear",
+      player_status: "in_progress",
+      current_section: 2,
+      current_render: 25,
+      sections: sections.map((section, index) => ({ ...section, completed: index === 0 })),
+    })?.percent).toBe(33);
+  });
+
   it("gives full credit when the current linear section is itself marked completed", () => {
     expect(sectionProgressSummary({
       player_status: "in_progress",
@@ -252,6 +374,28 @@ describe("sectionProgressSummary", () => {
       current_section: null,
       sections: [],
     })).toBeNull();
+  });
+
+  it("labels waiting games as fully available without inventing section totals", () => {
+    expect(sectionProgressSummary({
+      player_status: "waiting_for_update",
+      current_section: 2,
+      sections: [],
+    })).toEqual({
+      label: "Available content: 100%",
+      title: "All currently available content played; latest tracked section is Chapter 2",
+      percent: 100,
+    });
+    expect(sectionProgressSummary({
+      player_status: "waiting_for_update",
+      section_style: "nonlinear",
+      section_noun: "Quest",
+      sections: [],
+    })).toEqual({
+      label: "Available content: 100%",
+      title: "All currently available content played; no quests are tracked",
+      percent: 100,
+    });
   });
 
   it("counts completed quests for nonlinear games instead of using current_section", () => {
@@ -307,7 +451,7 @@ describe("sectionProgressSummary", () => {
     });
   });
 
-  it("clamps nonlinear games to 100% when completed regardless of row-level completed flags", () => {
+  it("keeps completed nonlinear progress at 100% while retaining row-level counts", () => {
     expect(sectionProgressSummary({
       player_status: "completed",
       section_style: "nonlinear",
@@ -316,8 +460,21 @@ describe("sectionProgressSummary", () => {
         { number: 1, title: "One", completed: false },
       ],
     })).toEqual({
-      label: "1/1 Quests (100%)",
-      title: "1 of 1 Quests completed",
+      label: "0/1 Quests complete; 100% optional remaining",
+      title: "Game marked completed; 0 of 1 Quests are marked complete in section data; 100% of tracked content remains optional",
+      percent: 100,
+    });
+  });
+
+  it("shows factual completion and the remaining optional percentage for completed nonlinear games", () => {
+    const sections = Array.from({ length: 396 }, (_, index) => ({
+      number: index + 1,
+      title: `Quest ${index + 1}`,
+      completed: index < 70,
+    }));
+    expect(sectionProgressSummary({ player_status: "completed", section_style: "nonlinear", section_noun: "Quest", sections })).toEqual({
+      label: "70/396 Quests complete; 82% optional remaining",
+      title: "Game marked completed; 70 of 396 Quests are marked complete in section data; 82% of tracked content remains optional",
       percent: 100,
     });
   });
@@ -328,6 +485,19 @@ describe("sectionProgressSummary", () => {
       section_style: "nonlinear",
       sections: [],
     })).toBeNull();
+  });
+
+  it("uses the configured section noun in waiting no-row progress context", () => {
+    expect(sectionProgressSummary({
+      player_status: "waiting_for_update",
+      section_style: "nonlinear",
+      section_noun: "Mission",
+      sections: [],
+    })).toEqual({
+      label: "Available content: 100%",
+      title: "All currently available content played; no missions are tracked",
+      percent: 100,
+    });
   });
 
   it("uses a generic completed label for nonlinear games without section data", () => {
@@ -373,6 +543,38 @@ describe("sectionProgressSummary", () => {
       label: "Two: 2/2 Missions (75%)",
       title: "Two: 2 of 2 Missions",
       percent: 75,
+    });
+  });
+
+  it("shows full available progress without claiming incomplete nonlinear rows are complete", () => {
+    expect(sectionProgressSummary({
+      section_style: "nonlinear",
+      player_status: "waiting_for_update",
+      section_noun: "Quest",
+      sections: [
+        { number: 1, title: "One", completed: false },
+        { number: 2, title: "Two", completed: true },
+      ],
+    })).toEqual({
+      label: "Available content: 100%",
+      title: "All currently available content played; 1 of 2 Quests are marked complete in section data",
+      percent: 100,
+    });
+  });
+
+  it("shows waiting linear progress without implying the current section is complete", () => {
+    expect(sectionProgressSummary({
+      player_status: "waiting_for_update",
+      current_section: 1,
+      section_noun: "Chapter",
+      sections: [
+        { number: 1, title: "Opening", completed: false },
+        { number: 2, title: "Finale", completed: false },
+      ],
+    })).toEqual({
+      label: "Available content: 100%",
+      title: "All currently available content played; latest tracked section is Opening (1 of 2 Chapters)",
+      percent: 100,
     });
   });
 });

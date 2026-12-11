@@ -5,7 +5,9 @@ import {
   bundleProgressSummary,
   effectiveSectionStyle,
   isLinearSectionDataPresentWithoutCurrentSection,
+  isLinearCurrentlyCompleteBeforeLastSection,
   hasBundleMembers,
+  shouldShowParentWaitingProgress,
   isSectionDataPresentNoProgress,
   orderedBundleMembers,
   sectionDataIndicator,
@@ -58,6 +60,12 @@ describe("bundle member helpers", () => {
     expect(hasBundleMembers({ bundle_members: bundleMembers })).toBe(true);
     expect(hasBundleMembers({ bundle_members: [] })).toBe(false);
     expect(hasBundleMembers(undefined)).toBe(false);
+  });
+
+  it("shows parent waiting progress only when the game has no bundle members", () => {
+    expect(shouldShowParentWaitingProgress("waiting_for_update", [])).toBe(true);
+    expect(shouldShowParentWaitingProgress("waiting_for_update", bundleMembers)).toBe(false);
+    expect(shouldShowParentWaitingProgress("in_progress", [])).toBe(false);
   });
 });
 
@@ -133,6 +141,36 @@ describe("isLinearSectionDataPresentWithoutCurrentSection", () => {
     expect(isLinearSectionDataPresentWithoutCurrentSection({
       section_style: "linear",
       bundle_members: [{ id: 1, slug: "member", title: "Member", section_data_status: "tracked" }],
+    })).toBe(false);
+  });
+});
+
+describe("isLinearCurrentlyCompleteBeforeLastSection", () => {
+  it("matches linear entries whose recorded position precedes the highest direct section number", () => {
+    expect(isLinearCurrentlyCompleteBeforeLastSection({
+      section_style: "linear",
+      current_section: 2,
+      sections: [
+        { number: 1, title: "Chapter 1" },
+        { number: 2, title: "Chapter 2 Part 1" },
+        { number: 3, title: "Chapter 2 Part 2" },
+      ],
+    })).toBe(true);
+  });
+
+  it("excludes last-row positions, missing progress, nonlinear games, and bundle parents", () => {
+    expect(isLinearCurrentlyCompleteBeforeLastSection({
+      section_style: "linear", current_section: 3, sections: [{ number: 3, title: "Last" }],
+    })).toBe(false);
+    expect(isLinearCurrentlyCompleteBeforeLastSection({
+      section_style: "linear", current_section: null, sections: [{ number: 3, title: "Last" }],
+    })).toBe(false);
+    expect(isLinearCurrentlyCompleteBeforeLastSection({
+      section_style: "nonlinear", current_section: 1, sections: [{ number: 3, title: "Quest" }],
+    })).toBe(false);
+    expect(isLinearCurrentlyCompleteBeforeLastSection({
+      section_style: "linear", current_section: 1,
+      bundle_members: [member(1)], sections: [{ number: 3, title: "Member section" }],
     })).toBe(false);
   });
 });
@@ -249,6 +287,118 @@ describe("bundleProgressSummary", () => {
       title: "2 of 3 included games completed",
       percent: 67,
     });
+  });
+
+  it("uses consistent up-to-date totals for waiting and mixed bundles", () => {
+    expect(bundleProgressSummary({ bundle_members: [
+      member(1, { player_status: "waiting_for_update" }),
+      member(2, { player_status: "waiting_for_update" }),
+    ] })).toEqual({
+      label: "2 of 2 included games up to date (100%)",
+      title: "2 of 2 included games up to date (100%)",
+      percent: 100,
+    });
+    expect(bundleProgressSummary({ bundle_members: [
+      member(1, {
+        player_status: "in_progress",
+        current_section: 1,
+        section_noun: "Episode",
+        current_render: 50,
+        sections: [
+          { number: 1, title: "Episode 1", render_count: 100 },
+          { number: 2, title: "Episode 2", render_count: 100 },
+        ],
+      }),
+      member(2, { player_status: "waiting_for_update" }),
+      member(3, { player_status: "completed" }),
+    ] })).toEqual({
+      label: "2 of 3 included games up to date; 1 in progress (Member 1: Episode 1: 1/2 Episodes (25%))",
+      title: "2 of 3 included games up to date; 1 in progress (Member 1: Episode 1: 1/2 Episodes (25%))",
+      percent: 75,
+    });
+    expect(bundleProgressSummary({ bundle_members: [
+      member(1, { player_status: "completed" }),
+      member(2, { player_status: "completed" }),
+    ] })).toEqual({
+      label: "2 of 2 included games completed",
+      title: "2 of 2 included games completed",
+      percent: 100,
+    });
+    expect(bundleProgressSummary({ bundle_members: [
+      member(1, { player_status: "completed" }),
+      member(2, { player_status: "in_progress" }),
+    ] })).toEqual({
+      label: "Member 2: In Progress",
+      title: "Member 2: In Progress",
+      percent: null,
+    });
+  });
+
+  it("uses up-to-date totals for mixed multi-member bundles", () => {
+    expect(bundleProgressSummary({ bundle_members: [
+      member(1, { player_status: "waiting_for_update" }),
+      member(2, { player_status: "not_started" }),
+    ] })).toEqual({
+      label: "1 of 2 included games up to date",
+      title: "1 of 2 included games up to date",
+      percent: 50,
+    });
+    expect(bundleProgressSummary({ bundle_members: [
+      member(1, { player_status: "waiting_for_update" }),
+      member(2, { player_status: "waiting_for_update" }),
+      member(3, { player_status: "not_started" }),
+    ] })).toEqual({
+      label: "2 of 3 included games up to date",
+      title: "2 of 3 included games up to date",
+      percent: 67,
+    });
+  });
+
+  it("shows a waiting member's available-content progress without calling rows complete", () => {
+    expect(bundleProgressSummary({ bundle_members: [member(1, {
+      title: "Waiting Story",
+      player_status: "waiting_for_update",
+      section_noun: "Quest",
+      current_section: 2,
+      sections: [
+        { number: 1, title: "One", completed: false },
+        { number: 2, title: "Two", completed: true },
+      ],
+    })] })).toEqual({
+      label: "Waiting Story: Available content: 100%",
+      title: "Waiting Story: All currently available content played; latest tracked section is Two (2 of 2 Quests)",
+      percent: 100,
+    });
+  });
+
+  it("summarizes a waiting member with no section rows without a zero denominator", () => {
+    expect(bundleProgressSummary({ bundle_members: [member(1, {
+      title: "Untracked Waiting Story",
+      player_status: "waiting_for_update",
+    })] })).toEqual({
+      label: "Untracked Waiting Story: Available content: 100%",
+      title: "Untracked Waiting Story: All currently available content played; no chapters are tracked",
+      percent: 100,
+    });
+  });
+
+  it("includes tracked active-member progress when another member is waiting", () => {
+    const summary = bundleProgressSummary({ bundle_members: [
+      member(1, {
+        title: "Active Story",
+        player_status: "in_progress",
+        section_noun: "Episode",
+        current_section: 1,
+        current_render: 0,
+        sections: [
+          { number: 1, title: "Episode 1", render_count: 100 },
+          { number: 2, title: "Episode 2", render_count: 100 },
+        ],
+      }),
+      member(2, { player_status: "waiting_for_update" }),
+    ] });
+    expect(summary?.label).toContain("Active Story: Episode 1: 1/2 Episodes (0%)");
+    expect(summary?.percent).toBe(50);
   });
 });
 

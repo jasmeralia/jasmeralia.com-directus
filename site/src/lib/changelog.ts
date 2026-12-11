@@ -23,8 +23,8 @@ export const SKIP_DELTA = new Set([
   "synopsis", "synopsis_source",
 ]);
 
-// current_section is formatted specially (see fmtDelta) using the game's
-// section_noun, so it has no plain FIELD_LABEL entry.
+// current_section and current_render are formatted together (see fmtDelta)
+// using the game's section noun and section rows, so they have no plain labels.
 export const FIELD_LABEL: Record<string, string> = {
   title: "Title",
   release_year: "Year",
@@ -90,10 +90,94 @@ export function humanVal(field: string, val: unknown, enumLabels?: EnumFieldLabe
   return String(val);
 }
 
+const currentProgressState = (
+  record: Record<string, unknown> | null | undefined,
+  sections: GameSection[] | null | undefined,
+): { label: string; percent: number } | null => {
+  if (record?.section_style === "nonlinear") return null;
+  const current = record?.current_section;
+  const total = sections?.length ?? 0;
+  if (!Number.isInteger(current) || total <= 0) return null;
+  const number = current as number;
+  const section = sections?.find((row) => row.number === number);
+  const percent = sectionProgressPercent(
+    number,
+    total,
+    record?.player_status as string | null | undefined,
+    Boolean(section?.completed),
+    sections,
+    record?.current_render as number | null | undefined,
+  );
+  const noun = sectionNoun(record?.section_noun as string | null | undefined);
+  const label = record?.player_status === "waiting_for_update"
+    ? `Available content: 100% (${waitingStatusContext(record, sections)})`
+    : `${section?.title ?? `${noun} ${number}`} (${number}/${total}, ${percent}%)`;
+  return {
+    label,
+    percent,
+  };
+};
+
+const waitingStatusContext = (
+  record: Record<string, unknown> | null | undefined,
+  sections: GameSection[] | null | undefined,
+): string => {
+  const noun = sectionNoun(record?.section_noun as string | null | undefined);
+  const nounPlural = pluralizeNoun(noun);
+  if (!sections?.length) {
+    const current = record?.section_style === "nonlinear" ? null : record?.current_section;
+    if (Number.isInteger(current)) {
+      return `latest tracked section: ${noun} ${current}`;
+    }
+    return `no ${nounPlural.toLowerCase()} are tracked`;
+  }
+  if (record?.section_style === "nonlinear") {
+    const completed = (sections ?? []).filter((section) => section.completed).length;
+    return `section tracker: ${completed}/${sections.length} ${nounPlural} marked complete`;
+  }
+  const current = record?.current_section;
+  if (Number.isInteger(current)) {
+    const number = current as number;
+    const title = sections?.find((section) => section.number === number)?.title ?? `${noun} ${number}`;
+    return `latest tracked section: ${title}, ${number}/${sections.length} ${nounPlural}`;
+  }
+  return `current section not recorded, ${sections.length} ${nounPlural} tracked`;
+};
+
+const currentSectionProgressLabel = (
+  value: unknown,
+  snapshot: Record<string, unknown> | null | undefined,
+  sections: GameSection[] | null | undefined,
+): string => {
+  if (value === null || value === undefined) {
+    return snapshot?.player_status === "waiting_for_update"
+      ? `Available content: 100% (${waitingStatusContext(snapshot, sections)})`
+      : humanVal("current_section", value);
+  }
+  const noun = sectionNoun(snapshot?.section_noun as string | null | undefined);
+  const match = sections?.find((section) => section.number === value);
+  const base = match?.title ?? `${noun} ${humanVal("current_section", value)}`;
+  const total = sections?.length ?? 0;
+  if (snapshot?.player_status === "waiting_for_update") {
+    if (total <= 0) return `Available content: 100% (latest tracked section: ${base})`;
+    return `Available content: 100% (latest tracked section: ${base}, ${String(value)}/${total})`;
+  }
+  if (total <= 0 || typeof value !== "number") return base;
+  const percent = sectionProgressPercent(
+    value,
+    total,
+    snapshot?.player_status as string | null | undefined,
+    Boolean(match?.completed),
+    sections,
+    snapshot?.current_render as number | null | undefined,
+  );
+  return `${base} (${value}/${total}, ${percent}%)`;
+};
+
 // Build a Discord-markdown description from a revision delta.
 // prevData is the full data snapshot from the previous revision (for "from" values).
 // currentData is the full snapshot as of this revision, used to look up
-// section_noun for formatting current_section changes.
+// section_noun and current_render for formatting progress changes.
 // sections is the game's (or bundle member's) own ordered section list, used to
 // prefer a real section title over a generic "noun + number" label.
 export function fmtDelta(
@@ -104,6 +188,17 @@ export function fmtDelta(
   enumLabels?: EnumFieldLabels,
 ): string {
   const lines: string[] = [];
+  const hasCurrentSectionDelta = Object.prototype.hasOwnProperty.call(delta, "current_section");
+  const oldCurrentSection = prev?.current_section ?? null;
+  const newCurrentSection = delta.current_section ?? null;
+  const sectionLineReportsWaitingContext = hasCurrentSectionDelta
+    && prev?.section_style !== "nonlinear"
+    && currentData?.section_style !== "nonlinear"
+    && (!Object.is(oldCurrentSection, newCurrentSection) || oldCurrentSection !== null)
+    && [
+      currentSectionProgressLabel(oldCurrentSection, prev, sections),
+      currentSectionProgressLabel(newCurrentSection, { ...prev, ...currentData, current_section: newCurrentSection }, sections),
+    ].some((label) => label.includes("Available content: 100%"));
   for (const [f, newVal] of Object.entries(delta)) {
     if (SKIP_DELTA.has(f)) continue;
     // Special-case cover_image: just note whether it was added/updated/removed
@@ -120,36 +215,33 @@ export function fmtDelta(
     // game's total section count is known, append a "current/total (pct%)"
     // suffix so progress is visible without a separate delta line.
     if (f === "current_section") {
-      const noun = sectionNoun(
-        (currentData?.section_noun as string | null | undefined)
-          ?? (prev?.section_noun as string | null | undefined),
-      );
-      const playerStatus = (currentData?.player_status as string | null | undefined)
-        ?? (prev?.player_status as string | null | undefined);
-      const total = sections?.length ?? 0;
-      const fmtProgress = (v: unknown) => {
-        if (v === null || v === undefined) return humanVal(f, v);
-        const match = sections?.find((section) => section.number === v);
-        const base  = match?.title ?? `${noun} ${humanVal(f, v)}`;
-        if (total <= 0 || typeof v !== "number") return base;
-        const percent = sectionProgressPercent(
-          v,
-          total,
-          playerStatus,
-          Boolean(match?.completed),
-          sections,
-        );
-        return `${base} (${v}/${total}, ${percent}%)`;
-      };
-      const oldVal = prev?.[f] ?? null;
-      if (oldVal !== null && oldVal !== undefined) {
-        const fromLabel = fmtProgress(oldVal);
-        const toLabel   = fmtProgress(newVal);
+      if (prev?.section_style === "nonlinear" || currentData?.section_style === "nonlinear") continue;
+      const hasPreviousSection = prev !== null && prev !== undefined
+        && Object.prototype.hasOwnProperty.call(prev, f);
+      const oldVal = hasPreviousSection ? prev[f] : null;
+      if (hasPreviousSection) {
+        if (Object.is(oldVal, newVal) && (oldVal === null || oldVal === undefined)) continue;
+        const fromLabel = currentSectionProgressLabel(oldVal, prev, sections);
+        const toLabel = currentSectionProgressLabel(newVal, { ...prev, ...currentData, current_section: newVal }, sections);
         if (fromLabel === toLabel) continue; // no-op write (e.g. re-saved unchanged)
         lines.push(`**Current Progress**: ${fromLabel} → ${toLabel}`);
       } else {
-        lines.push(`**Current Progress**: ${fmtProgress(newVal)}`);
+        lines.push(`**Current Progress**: ${currentSectionProgressLabel(newVal, currentData, sections)}`);
       }
+      continue;
+    }
+    // current_render overrides the estimated fraction through the active
+    // linear section. Announce only when the displayed whole-number percentage
+    // changes; invalid, nonlinear, completed, waiting, and rounded no-ops stay
+    // out of History and the shared feed.
+    if (f === "current_render") {
+      // A section advance already describes both snapshots in one line.
+      if (Object.prototype.hasOwnProperty.call(delta, "current_section")) continue;
+      if (currentData?.player_status === "completed" || currentData?.player_status === "waiting_for_update") continue;
+      const before = currentProgressState(prev, sections);
+      const after = currentProgressState(currentData, sections);
+      if (!before || !after || before.percent === after.percent) continue;
+      lines.push(`**Current Progress**: ${before.label} → ${after.label}`);
       continue;
     }
     const label  = FIELD_LABEL[f] ?? f;
@@ -160,8 +252,16 @@ export function fmtDelta(
       const toLabel   = humanVal(f, newVal, enumLabels);
       if (fromLabel === toLabel) continue; // no-op write (e.g. re-saved unchanged)
       lines.push(`**${label}**: ${fromLabel} → ${toLabel}`);
+      if (f === "player_status" && newVal === "waiting_for_update"
+        && !sectionLineReportsWaitingContext) {
+        lines.push(`**Available Content**: 100% (${waitingStatusContext(currentData, sections)})`);
+      }
     } else {
       lines.push(`**${label}**: ${humanVal(f, newVal, enumLabels)}`);
+      if (f === "player_status" && newVal === "waiting_for_update"
+        && !sectionLineReportsWaitingContext) {
+        lines.push(`**Available Content**: 100% (${waitingStatusContext(currentData, sections)})`);
+      }
     }
   }
   return lines.join("\n");
@@ -209,6 +309,9 @@ export function fmtNewGame(data: Record<string, unknown>, genres: string[], enum
     const v = data[f];
     if (v !== null && v !== undefined) lines.push(`**${label}**: ${humanVal(f, v, enumLabels)}`);
   }
+  if (data.player_status === "waiting_for_update") {
+    lines.push(`**Available Content**: 100% (${waitingStatusContext(data, null)})`);
+  }
   if (genres.length) lines.push(`**Genres**: ${genres.join(", ")}`);
   return lines.join("\n");
 }
@@ -220,9 +323,39 @@ export type Revision = {
   item: string;
   collection: string;
   data: Record<string, unknown> | null;
+  /** Original sparse snapshot, retained when `data` is reconstructed. */
+  sourceData?: Record<string, unknown> | null;
   delta: Record<string, unknown> | null;
   activity: { id?: number; action: string; timestamp: string } | null;
 };
+
+/** Rebuild sparse Directus revision snapshots from each item's prior snapshot and delta. */
+export function reconstructRevisionSnapshots(
+  revisions: Revision[],
+  options: { ignoreUnanchoredTitleDeltas?: boolean } = {},
+): Revision[] {
+  const currentByRevision = new Map<number, Record<string, unknown>>();
+  const currentByItem = new Map<string, Record<string, unknown>>();
+  for (const revision of [...revisions].sort((left, right) => left.id - right.id)) {
+    const item = String(revision.item);
+    const previous = currentByItem.get(item) ?? {};
+    const delta = { ...(revision.delta ?? {}) };
+    if (options.ignoreUnanchoredTitleDeltas
+      && revision.activity?.action !== "create"
+      && typeof previous.title !== "string"
+      && typeof revision.data?.title !== "string") {
+      delete delta.title;
+    }
+    const current = { ...previous, ...(revision.data ?? {}), ...delta };
+    currentByRevision.set(revision.id, current);
+    currentByItem.set(item, current);
+  }
+  return revisions.map((revision) => ({
+    ...revision,
+    sourceData: revision.data,
+    data: currentByRevision.get(revision.id) ?? revision.data,
+  }));
+}
 
 export type Activity = {
   id: number;
@@ -278,7 +411,7 @@ export async function fetchActivity(collection: string, actions: string | string
   const qs = new URLSearchParams({
     "filter[collection][_eq]": collection,
     "filter[action][_in]": Array.isArray(actions) ? actions.join(",") : actions,
-    "sort": "-timestamp",
+    "sort": "-timestamp,-id",
     "limit": String(limit),
     "fields": "id,action,collection,item,timestamp",
   });

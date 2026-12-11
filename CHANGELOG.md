@@ -1,5 +1,53 @@
 # Changelog
 
+## [1.0.327] - 2026-12-11
+- Progress: show factual nonlinear completion and optional remaining percentage, add nonlinear section-group progress and accessible controls, and add a review filter for completed linear games before their final section row.
+
+## [1.0.326] - 2026-12-11
+- Feeds: keep unanchored sparse titles out of later and deleted-member events, anchor sparse create titles, classify recovered games conservatively, preserve published session GUIDs, and keep silent render saves outside visible event caps.
+
+## [1.0.325] - 2026-12-10
+- History and feeds: preserve anchored sparse title changes while excluding unanchored titles from feed snapshots, keep create events outside silent-progress filtering, and break activity timestamp ties by ID before applying feed limits.
+
+## [1.0.323] - 2026-12-10
+- History and feeds: reconstruct sparse game and bundle-member snapshots, filter silent progress writes before applying visible-event caps, and use activity IDs to order tied game events consistently.
+- Feeds: include bundle-member slugs in event metadata for unambiguous progress labels.
+
+## [1.0.322] - 2026-12-10
+- Feeds: reconstruct sparse revision snapshots, preserve visible events across revision caps, and order tied feed entries consistently.
+- Progress: preserve the latest tracked section for Waiting for Update without section rows and include active member progress in mixed bundle summaries.
+
+## [1.0.321] - 2026-12-10
+- Feeds: preserve subject identity and known status across sparse revisions, keep silent render writes outside visible event caps, and order linked events consistently.
+- Progress: use configured section nouns for Waiting for Update context when section rows are absent.
+
+## [1.0.320] - 2026-12-10
+- Feeds: retain the parent bundle title, label mixed-subject events, preserve per-subject completion, and order tied creation and update revisions chronologically.
+- Progress: keep cleared-section transitions consistent with available-content progress, suppress duplicate parent waiting progress for bundles, and use configured nouns for untracked nonlinear content.
+
+## [1.0.319] - 2026-12-10
+- Feed: preserve completion independently for each game and bundle member, and order tied revisions chronologically by revision ID.
+- History and feeds: report Waiting for Update context only when a section line actually contains it, and use available-content wording for waiting render snapshots.
+- Games: avoid duplicate available-content labels for tracked waiting bundle members.
+
+## [1.0.318] - 2026-12-10
+- Progress: tighten completion transition evidence and same-session reverts, preserve Waiting for Update ordinals without denominators, and align bundle summaries and progress labels.
+
+## [1.0.317] - 2026-12-10
+- Progress: require an explicit completed status transition for feed completion badges, correct mixed bundle summaries, show truthful Waiting for Update context without section rows, and clarify current-render reset behavior.
+
+## [1.0.316] - 2026-12-10
+- Progress: classify completion only on confirmed transitions, show Waiting for Update as fully up to date without section-row denominators, preserve linked status labels in History, and document current-render and historical-row limitations.
+
+## [1.0.315] - 2026-12-10
+- Progress: give Waiting for Update a truthful full-available-content label with section context across cards, franchise cards, History, and RSS; preserve completion transitions through feed consolidation and cover the completed-member classification regression.
+
+## [1.0.314] - 2026-12-10
+- Progress: correct historical bundle-member progress, treat waiting for update as complete, and make render overrides respect section fallback and completion state in history and feeds.
+
+## [1.0.313] - 2026-12-10
+- Progress: track renders seen in the current linear section, clamp observations to the section render count, and report percentage changes in history and feeds.
+
 ## [1.0.312] - 2026-12-10
 - Progress: show section totals with 0% progress and add a Section Data Present + Currently Complete review filter.
 

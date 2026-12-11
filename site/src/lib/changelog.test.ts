@@ -157,7 +157,7 @@ describe("changelog value formatting", () => {
     expect(
       fmtDelta(
         { current_section: 2 },
-        { current_section: 1 },
+        { current_section: 1, player_status: "in_progress" },
         { section_noun: "Chapter", player_status: "in_progress" },
         sections,
       ),
@@ -173,11 +173,155 @@ describe("changelog value formatting", () => {
     expect(
       fmtDelta(
         { current_section: 2 },
-        { current_section: 1 },
+        { current_section: 1, player_status: "in_progress" },
         { section_noun: "Chapter", player_status: "in_progress" },
         sections,
       ),
     ).toBe(`**Current Progress**: Ch 1 (1/3, 10%) ${deltaArrow} Ch 2 (2/3, 30%)`);
+  });
+
+  it("reports current-render changes only when the displayed progress percentage changes", () => {
+    const sections = [
+      { number: 1, title: "Prologue", render_count: 100 },
+      { number: 2, title: "The Arrival", render_count: 100 },
+      { number: 3, title: "Finale", render_count: 300 },
+    ];
+    const previous = {
+      current_section: 2,
+      current_render: 25,
+      player_status: "in_progress",
+      section_noun: "Chapter",
+    };
+    const current = { ...previous, current_render: 50 };
+
+    expect(fmtDelta({ current_render: 50 }, previous, current, sections)).toBe(
+      `**Current Progress**: The Arrival (2/3, 25%) ${deltaArrow} The Arrival (2/3, 30%)`,
+    );
+    expect(fmtDelta(
+      { current_render: 26 },
+      previous,
+      { ...previous, current_render: 26 },
+      sections,
+    )).toBe("");
+  });
+
+  it("formats a section advance and render update as one progress line using both snapshots", () => {
+    const sections = [
+      { number: 1, title: "Prologue", render_count: 100 },
+      { number: 2, title: "The Arrival", render_count: 100 },
+      { number: 3, title: "Finale", render_count: 300 },
+    ];
+    const before = {
+      current_section: 1,
+      current_render: 0,
+      player_status: "waiting_for_update",
+      section_noun: "Chapter",
+    };
+    const after = {
+      current_section: 2,
+      current_render: 0,
+      player_status: "in_progress",
+      section_noun: "Chapter",
+    };
+    const result = fmtDelta(
+      { current_section: 2, current_render: 0, player_status: "in_progress" },
+      before,
+      after,
+      sections,
+    );
+
+    expect(result.match(/\*\*Current Progress\*\*/g)).toHaveLength(1);
+    expect(result).toContain("Available content: 100% (latest tracked section: Prologue, 1/3) → The Arrival (2/3, 20%)");
+  });
+
+  it("does not announce current_render history for nonlinear snapshots", () => {
+    const sections = [{ number: 1, title: "Quest", render_count: 100 }];
+    expect(fmtDelta(
+      { current_section: 1, current_render: 50 },
+      { section_style: "nonlinear", current_section: 1, current_render: 10, player_status: "in_progress" },
+      { section_style: "nonlinear", current_section: 1, current_render: 50, player_status: "in_progress" },
+      sections,
+    )).toBe("");
+  });
+
+  it("does not report current-render progress for waiting, completed, or invalid updates", () => {
+    const sections = [
+      { number: 1, title: "One", render_count: 100 },
+      { number: 2, title: "Two", render_count: 100 },
+    ];
+    const previous = { current_section: 2, current_render: 0, player_status: "waiting_for_update" };
+    expect(fmtDelta(
+      { current_render: 100 },
+      previous,
+      { ...previous, current_render: 100 },
+      sections,
+    )).toBe("");
+    expect(fmtDelta(
+      { current_render: 100 },
+      { ...previous, player_status: "completed" },
+      { ...previous, current_render: 100, player_status: "completed" },
+      sections,
+    )).toBe("");
+    expect(fmtDelta(
+      { current_render: -1 },
+      { ...previous, current_render: -2, player_status: "in_progress" },
+      { ...previous, current_render: -1, player_status: "in_progress" },
+      sections,
+    )).toBe("");
+  });
+
+  it("uses available-content wording for the waiting snapshot on a render-only status transition", () => {
+    const sections = [
+      { number: 1, title: "Opening", render_count: 100 },
+      { number: 2, title: "Finale", render_count: 100 },
+    ];
+    expect(fmtDelta(
+      { current_render: 50, player_status: "in_progress" },
+      { current_section: 1, current_render: 100, player_status: "waiting_for_update", section_noun: "Chapter" },
+      { current_section: 1, current_render: 50, player_status: "in_progress", section_noun: "Chapter" },
+      sections,
+    )).toContain("**Current Progress**: Available content: 100% (latest tracked section: Opening, 1/2 Chapters) → Opening (1/2, 25%)");
+  });
+
+  it("keeps waiting progress ordinals without inventing a denominator", () => {
+    expect(fmtDelta(
+      { current_section: 3 },
+      { current_section: 2, section_noun: "Chapter", player_status: "waiting_for_update" },
+      { current_section: 3, section_noun: "Chapter", player_status: "waiting_for_update" },
+      [],
+    )).toBe("**Current Progress**: Available content: 100% (latest tracked section: Chapter 2) → Available content: 100% (latest tracked section: Chapter 3)");
+  });
+
+  it("keeps a cleared current section consistent with full waiting available progress", () => {
+    const result = fmtDelta(
+      { current_section: null, player_status: "waiting_for_update" },
+      { current_section: 1, current_render: 0, player_status: "in_progress", section_style: "linear", section_noun: "Chapter" },
+      { current_section: null, current_render: null, player_status: "waiting_for_update", section_style: "linear", section_noun: "Chapter" },
+      [{ number: 1, title: "Opening", render_count: 100 }],
+    );
+
+    expect(result).toContain("**Current Progress**: Opening (1/1, 0%) → Available content: 100% (current section not recorded, 1 Chapters tracked)");
+    expect(result).not.toContain("→ —");
+    expect(result.match(/Available content: 100%/g)).toHaveLength(1);
+  });
+
+  it("does not add duplicate available-content or current-render lines on status changes", () => {
+    const sections = [{ number: 1, title: "One", render_count: 100 }];
+    const waiting = fmtDelta(
+      { current_section: 1, current_render: 50, player_status: "waiting_for_update" },
+      { current_section: 1, current_render: 0, player_status: "in_progress" },
+      { current_section: 1, current_render: 50, player_status: "waiting_for_update" },
+      sections,
+    );
+    expect(waiting.match(/Available content/g)).toHaveLength(1);
+    expect(waiting.match(/Current Progress/g)).toHaveLength(1);
+    const completed = fmtDelta(
+      { current_render: 50, player_status: "completed" },
+      { current_section: 1, current_render: 0, player_status: "in_progress" },
+      { current_section: 1, current_render: 50, player_status: "completed" },
+      sections,
+    );
+    expect(completed).not.toContain("Current Progress");
   });
 
   it("shows an em dash when current_section becomes undefined", () => {
@@ -255,6 +399,62 @@ describe("changelog value formatting", () => {
     expect(
       fmtDelta({ player_status: "in_progress" }, { player_status: "plan_to_play" }),
     ).toBe(`**Play Status**: Plan to Play ${deltaArrow} In Progress`);
+  });
+
+  it("describes waiting status as full available progress with truthful section counts", () => {
+    expect(fmtDelta(
+      { player_status: "waiting_for_update" },
+      { player_status: "in_progress" },
+      { player_status: "waiting_for_update", current_section: 1, section_noun: "Chapter" },
+      [
+        { number: 1, title: "Opening", completed: false },
+        { number: 2, title: "Finale", completed: false },
+      ],
+    )).toBe("**Play Status**: In Progress → Waiting for Update\n**Available Content**: 100% (latest tracked section: Opening, 1/2 Chapters)");
+
+    expect(fmtDelta(
+      { player_status: "waiting_for_update" },
+      { player_status: "in_progress" },
+      { player_status: "waiting_for_update", section_style: "nonlinear", section_noun: "Quest" },
+      [
+        { number: 1, title: "One", completed: false },
+        { number: 2, title: "Two", completed: true },
+      ],
+    )).toContain("**Available Content**: 100% (section tracker: 1/2 Quests marked complete)");
+
+    expect(fmtDelta(
+      { player_status: "waiting_for_update" },
+      { player_status: "in_progress" },
+      { player_status: "waiting_for_update", section_style: "nonlinear", section_noun: "Mission" },
+      [],
+    )).toBe("**Play Status**: In Progress → Waiting for Update\n**Available Content**: 100% (no missions are tracked)");
+  });
+
+  it("adds available-content context when current_section null is unchanged during a linear waiting transition", () => {
+    expect(fmtDelta(
+      { current_section: null, player_status: "waiting_for_update" },
+      { current_section: null, player_status: "in_progress", section_style: "linear", section_noun: "Chapter" },
+      { current_section: null, player_status: "waiting_for_update", section_style: "linear", section_noun: "Chapter" },
+      [],
+    )).toBe("**Play Status**: In Progress → Waiting for Update\n**Available Content**: 100% (no chapters are tracked)");
+  });
+
+  it("adds available-content context when current_section is unchanged on a nonlinear waiting transition", () => {
+    expect(fmtDelta(
+      { current_section: null, player_status: "waiting_for_update" },
+      { current_section: null, player_status: "in_progress", section_style: "nonlinear", section_noun: "Quest" },
+      { current_section: null, player_status: "waiting_for_update", section_style: "nonlinear", section_noun: "Quest" },
+      [{ number: 1, title: "Opening", completed: false }],
+    )).toBe("**Play Status**: In Progress → Waiting for Update\n**Available Content**: 100% (section tracker: 0/1 Quests marked complete)");
+  });
+
+  it("does not render a zero-denominator progress label for waiting status", () => {
+    expect(fmtDelta(
+      { player_status: "waiting_for_update" },
+      { player_status: "in_progress" },
+      { player_status: "waiting_for_update", current_section: 2, section_noun: "Chapter" },
+      [],
+    )).toBe("**Play Status**: In Progress → Waiting for Update\n**Available Content**: 100% (latest tracked section: Chapter 2)");
   });
 
   it("keeps moves between not_started and plan_to_play out of the change feed", () => {
@@ -361,8 +561,10 @@ describe("changelog Directus helpers", () => {
     const second = new URL(String(fetchMock.mock.calls[1][0]));
     expect(first.searchParams.get("filter[action][_in]")).toBe("create");
     expect(first.searchParams.get("limit")).toBe("3");
+    expect(first.searchParams.get("sort")).toBe("-timestamp,-id");
     expect(second.searchParams.get("filter[action][_in]")).toBe("create,update");
     expect(second.searchParams.get("limit")).toBe("4");
+    expect(second.searchParams.get("sort")).toBe("-timestamp,-id");
   });
 
   it("avoids a request for an empty item set and maps fetched items by numeric ID", async () => {

@@ -9,6 +9,7 @@ import {
   isCreateRevision,
   partitionGameGenres,
 } from "./game-events";
+import { fmtDelta } from "./changelog";
 
 const revision = (
   action: string,
@@ -192,6 +193,28 @@ describe("review, member, tier, and create events", () => {
       isCreate: false,
       isDelete: false,
     })?.body).toBe("**Play Status**: In Progress \u2192 Completed");
+    expect(describeMemberEvent({
+      revision: {
+        ...memberRevision,
+        activity: { id: 12, action: "update", timestamp: "2026-10-01T00:00:00Z" },
+        data: { title: "Member", player_status: "in_progress", section_noun: "Episode", current_section: 2, current_render: 50 },
+        delta: { current_render: 50 },
+      },
+      previousData: { title: "Member", player_status: "in_progress", section_noun: "Episode", current_section: 2, current_render: 25 },
+      sections: [
+        { number: 1, title: "Episode 1", render_count: 100 },
+        { number: 2, title: "Episode 2", render_count: 100 },
+        { number: 3, title: "Episode 3", render_count: 300 },
+      ],
+      isCreate: false,
+      isDelete: false,
+    })?.body).toBe("**Current Progress**: Episode 2 (2/3, 25%) → Episode 2 (2/3, 30%)");
+    expect(fmtDelta(
+      { current_render: 50 },
+      { section_style: "nonlinear", player_status: "in_progress", current_section: 1, current_render: 25 },
+      { section_style: "nonlinear", player_status: "in_progress", current_section: 1, current_render: 50 },
+      [{ number: 1, title: "Quest", render_count: 100 }],
+    )).toBe("");
     expect(describeMemberEvent({
       revision: { ...memberRevision, delta: { sort: 2 } }, previousData: null, sections: null, isCreate: false, isDelete: false,
     })).toBeNull();
