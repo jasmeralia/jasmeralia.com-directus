@@ -592,7 +592,9 @@ function buildBundleMemberEntry(
     nsfw: isGameNsfw(gameItem),
     completed: isDelete
       ? false
-      : rev.data?.player_status === "completed",
+      : isCreate
+        ? rev.data?.player_status === "completed"
+        : rev.delta?.player_status === "completed",
   };
 }
 

@@ -51,6 +51,7 @@ export const GAME_THUMB_FIELDS = [
   "bundle_members.sections.id",
   "bundle_members.sections.number",
   "bundle_members.sections.render_count",
+  "bundle_members.sections.completed",
 ];
 
 export const DEVELOPER_LINK_FIELDS = [
