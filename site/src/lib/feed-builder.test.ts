@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { mockDirectusFetch } from "../test/directus-mock";
-import { buildFeedEntries, renderFeedXml, type FeedEntry } from "./feed-builder";
+import { buildFeedEntries, buildSourceEntries, renderFeedXml, type FeedEntry } from "./feed-builder";
 
 type FeedRouteConfig = {
   gameRevisions?: unknown[];
@@ -808,9 +808,15 @@ describe("buildFeedEntries", () => {
           id: 44, item: "30", collection: "games",
           data: { title: "Saints & Sinners", slug: "saints-sinners", release_year: 2020, player_status: "on_hold" },
           delta: { player_status: "on_hold" },
-          activity: { action: "update", timestamp: "2026-09-16T06:41:01Z" },
+          activity: { action: "update", timestamp: "2026-09-16T06:41:08Z" },
         }],
         linkActivities: [{ id: 903, action: "create", collection: "games_links", item: "73", timestamp: "2026-09-16T06:41:08Z" }],
+        linkRevisions: [{
+          id: 45, item: "73", collection: "games_links",
+          data: { id: 73, games_id: 30, url: "https://guide.test", kind: "walkthrough" },
+          delta: { url: "https://guide.test", kind: "walkthrough" },
+          activity: { id: 903, action: "create", timestamp: "2026-09-16T06:41:08Z" },
+        }],
         linkItems: [{ id: 73, games_id: 30, url: "https://guide.test", kind: "walkthrough" }],
         games: [game],
       }));
@@ -819,6 +825,8 @@ describe("buildFeedEntries", () => {
       expect(entries[0].title).toBe("Game Updated: Saints & Sinners");
       expect(entries[0].description).toContain("**Play Status**: On Hold");
       expect(entries[0].description).toContain("**URL**: https://guide.test");
+      expect(entries[0].description.indexOf("**Play Status**: On Hold"))
+        .toBeLessThan(entries[0].description.indexOf("**URL**: https://guide.test"));
     });
 
     it("preserves completion when a title edit follows the transition inside the consolidation window", async () => {
@@ -826,7 +834,8 @@ describe("buildFeedEntries", () => {
         gameRevisions: [
           {
             id: 46, item: "30", collection: "games",
-            data: { title: "Saints & Sinners Remastered", slug: "saints-sinners", player_status: "completed" },
+            // Directus can omit unchanged fields from a later revision snapshot.
+            data: { title: "Saints & Sinners Remastered", slug: "saints-sinners" },
             delta: { title: "Saints & Sinners Remastered" },
             activity: { action: "update", timestamp: "2026-09-16T06:10:00Z" },
           },
@@ -1053,7 +1062,9 @@ describe("buildFeedEntries", () => {
     });
 
     it("uses the parent title and labels each subject in mixed completed bundle sessions", async () => {
-      const parent = { ...game, title: "Three Part Bundle" };
+      // The parent and included game deliberately share a title: subject IDs
+      // must still keep their status changes separate in the merged entry.
+      const parent = { ...game, title: "Part One" };
       const part = (id: number, title: string, player_status: string) => ({
         id, games_id: 30, title, player_status, section_data_status: "not_applicable",
       });
@@ -1074,11 +1085,16 @@ describe("buildFeedEntries", () => {
 
       const entries = await buildFeedEntries();
       expect(entries).toHaveLength(1);
-      expect(entries[0].title).toBe("Game Updated: Three Part Bundle");
-      expect(entries[0].description).toContain("**Three Part Bundle**: **Play Status**: In Progress → On Hold");
-      expect(entries[0].description).toContain("**Part One**: **Play Status**: In Progress → Completed");
-      expect(entries[0].description).toContain("**Part Two**: **Play Status**: On Hold → In Progress");
+      expect(entries[0].title).toBe("Game Updated: Part One");
+      expect(entries[0].description).toContain("**Part One (game 30)**: **Play Status**: In Progress → On Hold");
+      expect(entries[0].description).toContain("**Part One (included game 101)**: **Play Status**: In Progress → Completed");
+      expect(entries[0].description).toContain("**Part Two (included game 102)**: **Play Status**: On Hold → In Progress");
+      expect(entries[0].description).toContain("Part One (included game 101)");
+      expect(entries[0].description).toContain("Part One (game 30)");
       expect(entries[0].completed).toBe(true);
+      const sourceEntries = await buildSourceEntries();
+      expect(sourceEntries.find((entry) => entry.guid.includes("consolidated_"))?.widget?.subject)
+        .toBe("Part One");
     });
 
     it("orders tied revision timestamps by revision ID before consolidating status changes", async () => {
@@ -1113,6 +1129,43 @@ describe("buildFeedEntries", () => {
       const body = entries[0].description;
       expect(body.indexOf("**Year**: 2020")).toBeLessThan(body.indexOf("Not Started → In Progress"));
       expect(body.indexOf("Not Started → In Progress")).toBeLessThan(body.indexOf("In Progress → Completed"));
+    });
+
+    it("keeps visible status events when newer render revisions round to no progress change", async () => {
+      const revisions = [
+        { id: 301, item: "30", collection: "games", data: { ...game, player_status: "in_progress", current_section: 1, current_render: 101 }, delta: { current_render: 101 }, activity: { action: "update", timestamp: "2026-09-16T06:03:00Z" } },
+        ...Array.from({ length: 100 }, (_, index) => {
+          const render = index + 1;
+          return { id: 300 - index, item: "30", collection: "games", data: { ...game, player_status: "in_progress", current_section: 1, current_render: render }, delta: { current_render: render }, activity: { action: "update", timestamp: "2026-09-16T06:02:00Z" } };
+        }),
+        { id: 200, item: "30", collection: "games", data: { ...game, player_status: "in_progress", current_section: 1, current_render: 0 }, delta: { player_status: "in_progress" }, activity: { action: "update", timestamp: "2026-09-16T06:01:00Z" } },
+        { id: 199, item: "30", collection: "games", data: { ...game, player_status: "on_hold", current_section: 1, current_render: 0 }, delta: { player_status: "on_hold" }, activity: { action: "update", timestamp: "2026-09-16T06:00:00Z" } },
+      ];
+      mockDirectusFetch(feedRoutes({ games: [game], gameRevisions: revisions, sectionRows: [
+        { id: 301, games_id: 30, number: 1, title: "Chapter 1", render_count: 1000 },
+      ] }));
+
+      const entries = await buildFeedEntries();
+      expect(entries).toHaveLength(1);
+      expect(entries[0].description).toContain("On Hold → In Progress");
+    });
+
+    it("keeps the latest known member status when a later snapshot omits it", async () => {
+      const part = (title: string, player_status?: string) => ({
+        id: 104, games_id: 30, title, ...(player_status ? { player_status } : {}),
+      });
+      mockDirectusFetch(feedRoutes({
+        games: [game],
+        bundleMembers: [part("Renamed Story", "completed")],
+        bundleMemberRevisions: [
+          { id: 113, item: "104", collection: "game_bundle_members", data: part("Renamed Story"), delta: { title: "Renamed Story" }, activity: { action: "update", timestamp: "2026-09-16T06:10:00Z" } },
+          { id: 112, item: "104", collection: "game_bundle_members", data: part("Story", "completed"), delta: { player_status: "completed" }, activity: { action: "update", timestamp: "2026-09-16T06:05:00Z" } },
+          { id: 111, item: "104", collection: "game_bundle_members", data: part("Story", "in_progress"), delta: { player_status: "in_progress" }, activity: { action: "update", timestamp: "2026-09-16T06:00:00Z" } },
+        ],
+      }));
+      const entries = await buildFeedEntries();
+      expect(entries).toHaveLength(1);
+      expect(entries[0].completed).toBe(true);
     });
   });
 });

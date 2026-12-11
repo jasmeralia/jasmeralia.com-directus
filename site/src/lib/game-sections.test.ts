@@ -360,7 +360,7 @@ describe("sectionProgressSummary", () => {
       sections: [],
     })).toEqual({
       label: "Available content: 100%",
-      title: "All currently available content played; no section rows are tracked",
+      title: "All currently available content played; no chapters are tracked",
       percent: 100,
     });
     expect(sectionProgressSummary({
@@ -370,7 +370,7 @@ describe("sectionProgressSummary", () => {
       sections: [],
     })).toEqual({
       label: "Available content: 100%",
-      title: "All currently available content played; no section rows are tracked",
+      title: "All currently available content played; no quests are tracked",
       percent: 100,
     });
   });
@@ -449,6 +449,19 @@ describe("sectionProgressSummary", () => {
       section_style: "nonlinear",
       sections: [],
     })).toBeNull();
+  });
+
+  it("uses the configured section noun in waiting no-row progress context", () => {
+    expect(sectionProgressSummary({
+      player_status: "waiting_for_update",
+      section_style: "nonlinear",
+      section_noun: "Mission",
+      sections: [],
+    })).toEqual({
+      label: "Available content: 100%",
+      title: "All currently available content played; no missions are tracked",
+      percent: 100,
+    });
   });
 
   it("uses a generic completed label for nonlinear games without section data", () => {

@@ -1,5 +1,9 @@
 # Changelog
 
+## [1.0.321] - 2026-12-10
+- Feeds: preserve subject identity and known status across sparse revisions, keep silent render writes outside visible event caps, and order linked events consistently.
+- Progress: use configured section nouns for Waiting for Update context when section rows are absent.
+
 ## [1.0.320] - 2026-12-10
 - Feeds: retain the parent bundle title, label mixed-subject events, preserve per-subject completion, and order tied creation and update revisions chronologically.
 - Progress: keep cleared-section transitions consistent with available-content progress, suppress duplicate parent waiting progress for bundles, and use configured nouns for untracked nonlinear content.

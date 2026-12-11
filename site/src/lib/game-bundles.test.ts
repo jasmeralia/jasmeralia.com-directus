@@ -337,7 +337,7 @@ describe("bundleProgressSummary", () => {
       player_status: "waiting_for_update",
     })] })).toEqual({
       label: "Untracked Waiting Story: Available content: 100%",
-      title: "Untracked Waiting Story: All currently available content played; no section rows are tracked",
+      title: "Untracked Waiting Story: All currently available content played; no chapters are tracked",
       percent: 100,
     });
   });
