@@ -109,8 +109,11 @@ const currentProgressState = (
     record?.current_render as number | null | undefined,
   );
   const noun = sectionNoun(record?.section_noun as string | null | undefined);
+  const label = record?.player_status === "waiting_for_update"
+    ? `Available content: 100% (${waitingStatusContext(record, sections)})`
+    : `${section?.title ?? `${noun} ${number}`} (${number}/${total}, ${percent}%)`;
   return {
-    label: `${section?.title ?? `${noun} ${number}`} (${number}/${total}, ${percent}%)`,
+    label,
     percent,
   };
 };
@@ -153,6 +156,14 @@ export function fmtDelta(
   enumLabels?: EnumFieldLabels,
 ): string {
   const lines: string[] = [];
+  const hasCurrentSectionDelta = Object.prototype.hasOwnProperty.call(delta, "current_section");
+  const oldCurrentSection = prev?.current_section ?? null;
+  const newCurrentSection = delta.current_section ?? null;
+  const sectionLineReportsWaitingContext = hasCurrentSectionDelta
+    && prev?.section_style !== "nonlinear"
+    && currentData?.section_style !== "nonlinear"
+    && (!Object.is(oldCurrentSection, newCurrentSection) || oldCurrentSection !== null)
+    && (prev?.player_status === "waiting_for_update" || currentData?.player_status === "waiting_for_update");
   for (const [f, newVal] of Object.entries(delta)) {
     if (SKIP_DELTA.has(f)) continue;
     // Special-case cover_image: just note whether it was added/updated/removed
@@ -193,8 +204,10 @@ export function fmtDelta(
         );
         return `${base} (${v}/${total}, ${percent}%)`;
       };
-      const oldVal = prev?.[f] ?? null;
-      if (oldVal !== null && oldVal !== undefined) {
+      const hasPreviousSection = prev !== null && prev !== undefined
+        && Object.prototype.hasOwnProperty.call(prev, f);
+      const oldVal = hasPreviousSection ? prev[f] : null;
+      if (hasPreviousSection) {
         const fromLabel = fmtProgress(oldVal, prev);
         const toLabel = fmtProgress(newVal, { ...prev, ...currentData, current_section: newVal });
         if (fromLabel === toLabel) continue; // no-op write (e.g. re-saved unchanged)
@@ -227,13 +240,13 @@ export function fmtDelta(
       if (fromLabel === toLabel) continue; // no-op write (e.g. re-saved unchanged)
       lines.push(`**${label}**: ${fromLabel} → ${toLabel}`);
       if (f === "player_status" && newVal === "waiting_for_update"
-        && !Object.prototype.hasOwnProperty.call(delta, "current_section")) {
+        && !sectionLineReportsWaitingContext) {
         lines.push(`**Available Content**: 100% (${waitingStatusContext(currentData, sections)})`);
       }
     } else {
       lines.push(`**${label}**: ${humanVal(f, newVal, enumLabels)}`);
       if (f === "player_status" && newVal === "waiting_for_update"
-        && !Object.prototype.hasOwnProperty.call(delta, "current_section")) {
+        && !sectionLineReportsWaitingContext) {
         lines.push(`**Available Content**: 100% (${waitingStatusContext(currentData, sections)})`);
       }
     }

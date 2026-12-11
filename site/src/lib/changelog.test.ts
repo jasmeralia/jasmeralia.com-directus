@@ -270,6 +270,19 @@ describe("changelog value formatting", () => {
     )).toBe("");
   });
 
+  it("uses available-content wording for the waiting snapshot on a render-only status transition", () => {
+    const sections = [
+      { number: 1, title: "Opening", render_count: 100 },
+      { number: 2, title: "Finale", render_count: 100 },
+    ];
+    expect(fmtDelta(
+      { current_render: 50, player_status: "in_progress" },
+      { current_section: 1, current_render: 100, player_status: "waiting_for_update", section_noun: "Chapter" },
+      { current_section: 1, current_render: 50, player_status: "in_progress", section_noun: "Chapter" },
+      sections,
+    )).toContain("**Current Progress**: Available content: 100% (latest tracked section: Opening, 1/2 Chapters) → Opening (1/2, 25%)");
+  });
+
   it("keeps waiting progress ordinals without inventing a denominator", () => {
     expect(fmtDelta(
       { current_section: 3 },
@@ -395,6 +408,24 @@ describe("changelog value formatting", () => {
         { number: 2, title: "Two", completed: true },
       ],
     )).toContain("**Available Content**: 100% (section tracker: 1/2 Quests marked complete)");
+  });
+
+  it("adds available-content context when current_section null is unchanged during a linear waiting transition", () => {
+    expect(fmtDelta(
+      { current_section: null, player_status: "waiting_for_update" },
+      { current_section: null, player_status: "in_progress", section_style: "linear", section_noun: "Chapter" },
+      { current_section: null, player_status: "waiting_for_update", section_style: "linear", section_noun: "Chapter" },
+      [],
+    )).toBe("**Play Status**: In Progress → Waiting for Update\n**Available Content**: 100% (no section rows are tracked)");
+  });
+
+  it("adds available-content context when current_section is unchanged on a nonlinear waiting transition", () => {
+    expect(fmtDelta(
+      { current_section: null, player_status: "waiting_for_update" },
+      { current_section: null, player_status: "in_progress", section_style: "nonlinear", section_noun: "Quest" },
+      { current_section: null, player_status: "waiting_for_update", section_style: "nonlinear", section_noun: "Quest" },
+      [{ number: 1, title: "Opening", completed: false }],
+    )).toBe("**Play Status**: In Progress → Waiting for Update\n**Available Content**: 100% (section tracker: 0/1 Quests marked complete)");
   });
 
   it("does not render a zero-denominator progress label for waiting status", () => {

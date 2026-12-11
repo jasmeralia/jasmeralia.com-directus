@@ -1027,6 +1027,47 @@ describe("buildFeedEntries", () => {
       const memberEntry = entries.find((entry) => entry.title.includes("Renamed Included Story"));
       expect(memberEntry?.completed).toBe(false);
     });
+
+    it("keeps a completed member when another member and its parent change", async () => {
+      const member = (id: number, title: string) => ({
+        id, games_id: 30, title, player_status: "in_progress", section_data_status: "not_applicable",
+      });
+      mockDirectusFetch(feedRoutes({
+        games: [game],
+        bundleMembers: [member(101, "Part One"), member(102, "Part Two")],
+        gameRevisions: [
+          { id: 32, item: "30", collection: "games", data: { ...game, player_status: "on_hold" }, delta: { player_status: "on_hold" }, activity: { action: "update", timestamp: "2026-09-16T06:20:00Z" } },
+          { id: 31, item: "30", collection: "games", data: { ...game, player_status: "in_progress" }, delta: { player_status: "in_progress" }, activity: { action: "update", timestamp: "2026-09-16T06:00:00Z" } },
+        ],
+        bundleMemberRevisions: [
+          { id: 23, item: "102", collection: "game_bundle_members", data: { ...member(102, "Part Two"), player_status: "on_hold" }, delta: { player_status: "on_hold" }, activity: { action: "update", timestamp: "2026-09-16T06:15:00Z" } },
+          { id: 22, item: "102", collection: "game_bundle_members", data: { ...member(102, "Part Two") }, delta: { player_status: "in_progress" }, activity: { action: "update", timestamp: "2026-09-16T06:10:00Z" } },
+          { id: 12, item: "101", collection: "game_bundle_members", data: { ...member(101, "Part One"), player_status: "completed" }, delta: { player_status: "completed" }, activity: { action: "update", timestamp: "2026-09-16T06:05:00Z" } },
+          { id: 11, item: "101", collection: "game_bundle_members", data: { ...member(101, "Part One"), player_status: "in_progress" }, delta: { player_status: "in_progress" }, activity: { action: "update", timestamp: "2026-09-16T06:00:00Z" } },
+        ],
+      }));
+
+      const entries = await buildFeedEntries();
+      expect(entries).toHaveLength(1);
+      expect(entries[0].completed).toBe(true);
+    });
+
+    it("orders tied revision timestamps by revision ID before consolidating status changes", async () => {
+      mockDirectusFetch(feedRoutes({
+        games: [game],
+        gameRevisions: [
+          { id: 103, item: "30", collection: "games", data: { ...game, player_status: "completed" }, delta: { player_status: "completed" }, activity: { action: "update", timestamp: "2026-09-16T06:00:00Z" } },
+          { id: 102, item: "30", collection: "games", data: { ...game, player_status: "in_progress" }, delta: { player_status: "in_progress" }, activity: { action: "update", timestamp: "2026-09-16T06:00:00Z" } },
+          { id: 101, item: "30", collection: "games", data: { ...game, player_status: "on_hold" }, delta: { player_status: "on_hold" }, activity: { action: "update", timestamp: "2026-09-16T06:00:00Z" } },
+        ],
+      }));
+
+      const entries = await buildFeedEntries();
+      expect(entries).toHaveLength(1);
+      const body = entries[0].description;
+      expect(body.indexOf("On Hold → In Progress")).toBeLessThan(body.indexOf("In Progress → Completed"));
+      expect(entries[0].completed).toBe(true);
+    });
   });
 });
 

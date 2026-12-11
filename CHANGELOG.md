@@ -1,5 +1,10 @@
 # Changelog
 
+## [1.0.319] - 2026-12-10
+- Feed: preserve completion independently for each game and bundle member, and order tied revisions chronologically by revision ID.
+- History and feeds: report Waiting for Update context only when a section line actually contains it, and use available-content wording for waiting render snapshots.
+- Games: avoid duplicate available-content labels for tracked waiting bundle members.
+
 ## [1.0.318] - 2026-12-10
 - Progress: tighten completion transition evidence and same-session reverts, preserve Waiting for Update ordinals without denominators, and align bundle summaries and progress labels.
 

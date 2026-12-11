@@ -215,6 +215,8 @@ export type SourceEntry = FeedEntry & {
   gameTitle?: string;
   added?: boolean;
   currentCompleted?: boolean;
+  completionSubject?: string;
+  revisionOrder?: number;
 };
 
 type Entry = SourceEntry;
@@ -280,6 +282,8 @@ function buildGameEntry(
       && rev.delta?.player_status === "completed"
       && rev.data?.player_status === "completed",
     currentCompleted: data.player_status === "completed",
+    completionSubject: `game:${rev.item}`,
+    revisionOrder: rev.id,
   };
 }
 
@@ -476,7 +480,15 @@ function mergeGameSession(session: Entry[]): Entry {
   const widgetEntry = addedWidgetEntry ?? synopsisWidgetEntry ?? [...session].reverse().find((entry) => entry.widget);
   const slug = requireGuidPart(last.guid.split(":")[1], "consolidated session slug");
   const anchorMs = session[0].pubDate.getTime();
-  const latestKnownCompletion = [...session].reverse().find((entry) => entry.currentCompleted !== undefined);
+  const latestCompletionBySubject = new Map<string, boolean>();
+  for (const entry of session) {
+    if (entry.completionSubject && entry.currentCompleted !== undefined) {
+      latestCompletionBySubject.set(entry.completionSubject, entry.currentCompleted);
+    }
+  }
+  const completedSubjects = new Set(session
+    .filter((entry) => entry.completed && entry.completionSubject)
+    .map((entry) => entry.completionSubject!));
   return {
     title,
     gameTitle,
@@ -493,9 +505,9 @@ function mergeGameSession(session: Entry[]): Entry {
     imageUrl,
     guid: rssGuid("game", slug, `consolidated_${anchorMs}`, last.pubDate, "consolidated session"),
     nsfw: session.some((entry) => entry.nsfw),
-    // A later title/link edit in the same window must not erase a genuine
-    // completion transition, while an edit after completion carries false.
-    completed: session.some((entry) => entry.completed) && latestKnownCompletion?.currentCompleted !== false,
+    // Track each direct game/member independently. A later edit to another
+    // subject cannot erase a completion, while a revert for that subject can.
+    completed: [...completedSubjects].some((subject) => latestCompletionBySubject.get(subject) === true),
   };
 }
 
@@ -521,7 +533,10 @@ function consolidateGameEntries(entries: Entry[]): Entry[] {
 
   const merged: Entry[] = [];
   for (const group of byGame.values()) {
-    group.sort((a, b) => a.pubDate.getTime() - b.pubDate.getTime());
+    group.sort((a, b) => a.pubDate.getTime() - b.pubDate.getTime()
+      || (a.revisionOrder !== undefined && b.revisionOrder !== undefined
+        ? a.revisionOrder - b.revisionOrder
+        : 0));
     let session: Entry[] = [];
     let anchor = 0;
     const flush = () => {
@@ -608,6 +623,8 @@ function buildBundleMemberEntry(
       && rev.delta?.player_status === "completed"
       && rev.data?.player_status === "completed",
     currentCompleted: !isDelete && rev.data?.player_status === "completed",
+    completionSubject: `member:${memberId}`,
+    revisionOrder: rev.id,
   };
 }
 
