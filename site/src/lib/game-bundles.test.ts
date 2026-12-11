@@ -6,6 +6,7 @@ import {
   effectiveSectionStyle,
   isLinearSectionDataPresentWithoutCurrentSection,
   hasBundleMembers,
+  shouldShowParentWaitingProgress,
   isSectionDataPresentNoProgress,
   orderedBundleMembers,
   sectionDataIndicator,
@@ -58,6 +59,12 @@ describe("bundle member helpers", () => {
     expect(hasBundleMembers({ bundle_members: bundleMembers })).toBe(true);
     expect(hasBundleMembers({ bundle_members: [] })).toBe(false);
     expect(hasBundleMembers(undefined)).toBe(false);
+  });
+
+  it("shows parent waiting progress only when the game has no bundle members", () => {
+    expect(shouldShowParentWaitingProgress("waiting_for_update", [])).toBe(true);
+    expect(shouldShowParentWaitingProgress("waiting_for_update", bundleMembers)).toBe(false);
+    expect(shouldShowParentWaitingProgress("in_progress", [])).toBe(false);
   });
 });
 

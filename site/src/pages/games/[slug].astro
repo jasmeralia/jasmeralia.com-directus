@@ -5,7 +5,7 @@ import { formatDate } from "../../lib/date";
 import { artFields, artTabFields, buildArtTab, coverImage } from "../../lib/game-art";
 import { downloadLinks, otherLinks, otherLinkText, walkthroughLinks, walkthroughTextNotes, getLinkMeta, steamDbAppUrl } from "../../lib/download-link";
 import { buildGameHistory } from "../../lib/game-history";
-import { effectiveSectionStyle, orderedBundleMembers, type GameBundleMember } from "../../lib/game-bundles";
+import { effectiveSectionStyle, orderedBundleMembers, shouldShowParentWaitingProgress, type GameBundleMember } from "../../lib/game-bundles";
 import { directGameSections, directGameSectionsByPosition, groupSectionsByCategory, isSectionCategoryComplete, isSectionComplete, orderedSections, pluralizeNoun, sectionNoun, sectionProgressSummary, sectionRenderCountLabel, type GameSection } from "../../lib/game-sections";
 import { fetchActivity, fetchRevisions } from "../../lib/changelog";
 import { relationId, type SectionParent } from "../../lib/section-events";
@@ -971,7 +971,7 @@ const coverStackStyle = [
       ) : null}
 
       {isNonlinear ? (
-        displaySections.length > 0 || game.player_status === "waiting_for_update" ? (
+        displaySections.length > 0 || shouldShowParentWaitingProgress(game.player_status, bundleMembers) ? (
           <div class="section panel">
             <div class="label">{displaySections.length > 0 ? pluralizeNoun(noun) : "Progress"}</div>
             <GameSectionProgress progress={directProgress} />
@@ -1004,7 +1004,7 @@ const coverStackStyle = [
             ))}
           </div>
         ) : null
-      ) : sections.length > 0 || game.player_status === "waiting_for_update" ? (
+      ) : sections.length > 0 || shouldShowParentWaitingProgress(game.player_status, bundleMembers) ? (
         <div class="section panel">
           <div class="label">{sections.length > 0 ? pluralizeNoun(noun) : "Progress"}</div>
           {directProgress ? (

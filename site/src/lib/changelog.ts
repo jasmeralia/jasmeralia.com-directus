@@ -126,7 +126,7 @@ const waitingStatusContext = (
   const nounPlural = pluralizeNoun(noun);
   if (!sections?.length) {
     return record?.section_style === "nonlinear"
-      ? "no quest rows are tracked"
+      ? `no ${nounPlural.toLowerCase()} are tracked`
       : "no section rows are tracked";
   }
   if (record?.section_style === "nonlinear") {
@@ -140,6 +140,36 @@ const waitingStatusContext = (
     return `latest tracked section: ${title}, ${number}/${sections.length} ${nounPlural}`;
   }
   return `current section not recorded, ${sections.length} ${nounPlural} tracked`;
+};
+
+const currentSectionProgressLabel = (
+  value: unknown,
+  snapshot: Record<string, unknown> | null | undefined,
+  sections: GameSection[] | null | undefined,
+): string => {
+  if (value === null || value === undefined) {
+    return snapshot?.player_status === "waiting_for_update"
+      ? `Available content: 100% (${waitingStatusContext(snapshot, sections)})`
+      : humanVal("current_section", value);
+  }
+  const noun = sectionNoun(snapshot?.section_noun as string | null | undefined);
+  const match = sections?.find((section) => section.number === value);
+  const base = match?.title ?? `${noun} ${humanVal("current_section", value)}`;
+  const total = sections?.length ?? 0;
+  if (snapshot?.player_status === "waiting_for_update") {
+    if (total <= 0) return `Available content: 100% (latest tracked section: ${base})`;
+    return `Available content: 100% (latest tracked section: ${base}, ${String(value)}/${total})`;
+  }
+  if (total <= 0 || typeof value !== "number") return base;
+  const percent = sectionProgressPercent(
+    value,
+    total,
+    snapshot?.player_status as string | null | undefined,
+    Boolean(match?.completed),
+    sections,
+    snapshot?.current_render as number | null | undefined,
+  );
+  return `${base} (${value}/${total}, ${percent}%)`;
 };
 
 // Build a Discord-markdown description from a revision delta.
@@ -163,7 +193,10 @@ export function fmtDelta(
     && prev?.section_style !== "nonlinear"
     && currentData?.section_style !== "nonlinear"
     && (!Object.is(oldCurrentSection, newCurrentSection) || oldCurrentSection !== null)
-    && (prev?.player_status === "waiting_for_update" || currentData?.player_status === "waiting_for_update");
+    && [
+      currentSectionProgressLabel(oldCurrentSection, prev, sections),
+      currentSectionProgressLabel(newCurrentSection, { ...prev, ...currentData, current_section: newCurrentSection }, sections),
+    ].some((label) => label.includes("Available content: 100%"));
   for (const [f, newVal] of Object.entries(delta)) {
     if (SKIP_DELTA.has(f)) continue;
     // Special-case cover_image: just note whether it was added/updated/removed
@@ -181,39 +214,17 @@ export function fmtDelta(
     // suffix so progress is visible without a separate delta line.
     if (f === "current_section") {
       if (prev?.section_style === "nonlinear" || currentData?.section_style === "nonlinear") continue;
-      const total = sections?.length ?? 0;
-      const fmtProgress = (v: unknown, snapshot: Record<string, unknown> | null | undefined) => {
-        if (v === null || v === undefined) return humanVal(f, v);
-        const noun = sectionNoun(snapshot?.section_noun as string | null | undefined);
-        const match = sections?.find((section) => section.number === v);
-        const base  = match?.title ?? `${noun} ${humanVal(f, v)}`;
-        if (snapshot?.player_status === "waiting_for_update" && total <= 0) {
-          return `Available content: 100% (latest tracked section: ${base})`;
-        }
-        if (total <= 0 || typeof v !== "number") return base;
-        if (snapshot?.player_status === "waiting_for_update") {
-          return `Available content: 100% (latest tracked section: ${base}, ${v}/${total})`;
-        }
-        const percent = sectionProgressPercent(
-          v,
-          total,
-          snapshot?.player_status as string | null | undefined,
-          Boolean(match?.completed),
-          sections,
-          snapshot?.current_render as number | null | undefined,
-        );
-        return `${base} (${v}/${total}, ${percent}%)`;
-      };
       const hasPreviousSection = prev !== null && prev !== undefined
         && Object.prototype.hasOwnProperty.call(prev, f);
       const oldVal = hasPreviousSection ? prev[f] : null;
       if (hasPreviousSection) {
-        const fromLabel = fmtProgress(oldVal, prev);
-        const toLabel = fmtProgress(newVal, { ...prev, ...currentData, current_section: newVal });
+        if (Object.is(oldVal, newVal) && (oldVal === null || oldVal === undefined)) continue;
+        const fromLabel = currentSectionProgressLabel(oldVal, prev, sections);
+        const toLabel = currentSectionProgressLabel(newVal, { ...prev, ...currentData, current_section: newVal }, sections);
         if (fromLabel === toLabel) continue; // no-op write (e.g. re-saved unchanged)
         lines.push(`**Current Progress**: ${fromLabel} → ${toLabel}`);
       } else {
-        lines.push(`**Current Progress**: ${fmtProgress(newVal, currentData)}`);
+        lines.push(`**Current Progress**: ${currentSectionProgressLabel(newVal, currentData, sections)}`);
       }
       continue;
     }

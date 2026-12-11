@@ -213,6 +213,8 @@ export type UpdateTag = "added" | "updated" | "synopsis-added" | "synopsis-updat
 export type SourceEntry = FeedEntry & {
   widget?: { tag: UpdateTag; subject: string };
   gameTitle?: string;
+  parentGameTitle?: string;
+  subjectTitle?: string;
   added?: boolean;
   currentCompleted?: boolean;
   completionSubject?: string;
@@ -244,6 +246,7 @@ function buildGameEntry(
     return {
       title: `Game Added: ${data.title}`,
       gameTitle: String(data.title),
+      subjectTitle: String(data.title),
       added: true,
       widget: { tag: "added", subject: String(data.title) },
       link,
@@ -253,6 +256,7 @@ function buildGameEntry(
       guid: rssGuid("game", slug, "created", date, `game revision ${rev.id}`),
       nsfw: isGameNsfw(gameItem ?? {}),
       completed: false,
+      revisionOrder: rev.id,
     };
   }
 
@@ -268,6 +272,7 @@ function buildGameEntry(
       ? `Synopsis ${synopsisChange === "added" ? "Added" : "Updated"}: ${data.title}`
       : `Game Updated: ${data.title}`,
     gameTitle: String(data.title),
+    subjectTitle: String(data.title),
     widget: { tag: synopsisWidgetTag ?? "updated", subject: String(data.title) },
     link,
     description: desc,
@@ -466,10 +471,17 @@ function buildGameLinkEntry(
 function mergeGameSession(session: Entry[]): Entry {
   const last = session[session.length - 1];
   const addedEntry = session.find((entry) => entry.added);
-  const gameTitle = last.gameTitle ?? "Untitled";
+  const parentGameTitle = session.find((entry) => entry.parentGameTitle)?.parentGameTitle
+    ?? session.find((entry) => entry.gameTitle)?.gameTitle
+    ?? "Untitled";
+  const subjects = new Set(session.map((entry) => entry.subjectTitle ?? entry.gameTitle ?? parentGameTitle));
+  const mixedSubjects = subjects.size > 1;
+  const gameTitle = mixedSubjects ? parentGameTitle : last.gameTitle ?? parentGameTitle;
   const title = addedEntry ? `Game Added: ${addedEntry.gameTitle ?? gameTitle}` : `Game Updated: ${gameTitle}`;
   const description = session
-    .map((entry) => entry.description)
+    .map((entry) => mixedSubjects
+      ? `**${entry.subjectTitle ?? entry.gameTitle ?? gameTitle}**: ${entry.description}`
+      : entry.description)
     .filter((text) => text.trim().length > 0)
     .join("\n\n");
   const imageUrl = session.map((entry) => entry.imageUrl).find(Boolean);
@@ -599,6 +611,8 @@ function buildBundleMemberEntry(
   return {
     title: `Included Game ${actionLabel} - ${title}`,
     gameTitle: title,
+    parentGameTitle: String(gameItem.title),
+    subjectTitle: title,
     widget: {
       tag: isCreate ? "added" : "updated",
       subject: `${gameItem.title}: ${title}`,

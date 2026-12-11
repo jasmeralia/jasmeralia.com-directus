@@ -292,6 +292,19 @@ describe("changelog value formatting", () => {
     )).toBe("**Current Progress**: Available content: 100% (latest tracked section: Chapter 2) → Available content: 100% (latest tracked section: Chapter 3)");
   });
 
+  it("keeps a cleared current section consistent with full waiting available progress", () => {
+    const result = fmtDelta(
+      { current_section: null, player_status: "waiting_for_update" },
+      { current_section: 1, current_render: 0, player_status: "in_progress", section_style: "linear", section_noun: "Chapter" },
+      { current_section: null, current_render: null, player_status: "waiting_for_update", section_style: "linear", section_noun: "Chapter" },
+      [{ number: 1, title: "Opening", render_count: 100 }],
+    );
+
+    expect(result).toContain("**Current Progress**: Opening (1/1, 0%) → Available content: 100% (current section not recorded, 1 Chapters tracked)");
+    expect(result).not.toContain("→ —");
+    expect(result.match(/Available content: 100%/g)).toHaveLength(1);
+  });
+
   it("does not add duplicate available-content or current-render lines on status changes", () => {
     const sections = [{ number: 1, title: "One", render_count: 100 }];
     const waiting = fmtDelta(
@@ -408,6 +421,13 @@ describe("changelog value formatting", () => {
         { number: 2, title: "Two", completed: true },
       ],
     )).toContain("**Available Content**: 100% (section tracker: 1/2 Quests marked complete)");
+
+    expect(fmtDelta(
+      { player_status: "waiting_for_update" },
+      { player_status: "in_progress" },
+      { player_status: "waiting_for_update", section_style: "nonlinear", section_noun: "Mission" },
+      [],
+    )).toBe("**Play Status**: In Progress → Waiting for Update\n**Available Content**: 100% (no missions are tracked)");
   });
 
   it("adds available-content context when current_section null is unchanged during a linear waiting transition", () => {

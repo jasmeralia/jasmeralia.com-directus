@@ -55,6 +55,11 @@ export const hasBundleMembers = (
   game: BundleAwareGame | null | undefined,
 ): boolean => (game?.bundle_members ?? []).length > 0;
 
+export const shouldShowParentWaitingProgress = (
+  playerStatus: string | null | undefined,
+  members: GameBundleMember[] | null | undefined,
+): boolean => playerStatus === "waiting_for_update" && (members ?? []).length === 0;
+
 export const sectionDataState = (
   game: BundleAwareGame | null | undefined,
 ): SectionDataState => {

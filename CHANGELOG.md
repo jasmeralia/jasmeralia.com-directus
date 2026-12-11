@@ -1,5 +1,9 @@
 # Changelog
 
+## [1.0.320] - 2026-12-10
+- Feeds: retain the parent bundle title, label mixed-subject events, preserve per-subject completion, and order tied creation and update revisions chronologically.
+- Progress: keep cleared-section transitions consistent with available-content progress, suppress duplicate parent waiting progress for bundles, and use configured nouns for untracked nonlinear content.
+
 ## [1.0.319] - 2026-12-10
 - Feed: preserve completion independently for each game and bundle member, and order tied revisions chronologically by revision ID.
 - History and feeds: report Waiting for Update context only when a section line actually contains it, and use available-content wording for waiting render snapshots.

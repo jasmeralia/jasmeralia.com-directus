@@ -1052,6 +1052,35 @@ describe("buildFeedEntries", () => {
       expect(entries[0].completed).toBe(true);
     });
 
+    it("uses the parent title and labels each subject in mixed completed bundle sessions", async () => {
+      const parent = { ...game, title: "Three Part Bundle" };
+      const part = (id: number, title: string, player_status: string) => ({
+        id, games_id: 30, title, player_status, section_data_status: "not_applicable",
+      });
+      mockDirectusFetch(feedRoutes({
+        games: [parent],
+        bundleMembers: [part(101, "Part One", "completed"), part(102, "Part Two", "in_progress")],
+        gameRevisions: [
+          { id: 3, item: "30", collection: "games", data: { ...parent, player_status: "on_hold" }, delta: { player_status: "on_hold" }, activity: { action: "update", timestamp: "2026-09-16T06:15:00Z" } },
+          { id: 2, item: "30", collection: "games", data: { ...parent, player_status: "in_progress" }, delta: { player_status: "in_progress" }, activity: { action: "update", timestamp: "2026-09-16T06:00:00Z" } },
+        ],
+        bundleMemberRevisions: [
+          { id: 12, item: "102", collection: "game_bundle_members", data: { ...part(102, "Part Two", "in_progress") }, delta: { player_status: "in_progress" }, activity: { action: "update", timestamp: "2026-09-16T06:10:00Z" } },
+          { id: 11, item: "102", collection: "game_bundle_members", data: { ...part(102, "Part Two", "on_hold") }, delta: { player_status: "on_hold" }, activity: { action: "update", timestamp: "2026-09-16T06:05:00Z" } },
+          { id: 10, item: "101", collection: "game_bundle_members", data: { ...part(101, "Part One", "completed") }, delta: { player_status: "completed" }, activity: { action: "update", timestamp: "2026-09-16T06:03:00Z" } },
+          { id: 9, item: "101", collection: "game_bundle_members", data: { ...part(101, "Part One", "in_progress") }, delta: { player_status: "in_progress" }, activity: { action: "update", timestamp: "2026-09-16T06:02:00Z" } },
+        ],
+      }));
+
+      const entries = await buildFeedEntries();
+      expect(entries).toHaveLength(1);
+      expect(entries[0].title).toBe("Game Updated: Three Part Bundle");
+      expect(entries[0].description).toContain("**Three Part Bundle**: **Play Status**: In Progress → On Hold");
+      expect(entries[0].description).toContain("**Part One**: **Play Status**: In Progress → Completed");
+      expect(entries[0].description).toContain("**Part Two**: **Play Status**: On Hold → In Progress");
+      expect(entries[0].completed).toBe(true);
+    });
+
     it("orders tied revision timestamps by revision ID before consolidating status changes", async () => {
       mockDirectusFetch(feedRoutes({
         games: [game],
@@ -1067,6 +1096,23 @@ describe("buildFeedEntries", () => {
       const body = entries[0].description;
       expect(body.indexOf("On Hold → In Progress")).toBeLessThan(body.indexOf("In Progress → Completed"));
       expect(entries[0].completed).toBe(true);
+    });
+
+    it("orders a tied game creation before its later revision updates", async () => {
+      mockDirectusFetch(feedRoutes({
+        games: [{ ...game, release_year: 2020 }],
+        gameRevisions: [
+          { id: 3, item: "30", collection: "games", data: { ...game, release_year: 2020, player_status: "completed" }, delta: { player_status: "completed" }, activity: { action: "update", timestamp: "2026-09-16T06:00:00Z" } },
+          { id: 2, item: "30", collection: "games", data: { ...game, release_year: 2020, player_status: "in_progress" }, delta: { player_status: "in_progress" }, activity: { action: "update", timestamp: "2026-09-16T06:00:00Z" } },
+          { id: 1, item: "30", collection: "games", data: { ...game, release_year: 2020, player_status: "not_started" }, delta: {}, activity: { action: "create", timestamp: "2026-09-16T06:00:00Z" } },
+        ],
+      }));
+
+      const entries = await buildFeedEntries();
+      expect(entries).toHaveLength(1);
+      const body = entries[0].description;
+      expect(body.indexOf("**Year**: 2020")).toBeLessThan(body.indexOf("Not Started → In Progress"));
+      expect(body.indexOf("Not Started → In Progress")).toBeLessThan(body.indexOf("In Progress → Completed"));
     });
   });
 });
