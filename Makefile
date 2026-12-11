@@ -10,7 +10,7 @@ lint-site:
 	cd site && npm run lint
 
 lint-builder:
-	site/node_modules/.bin/eslint builder/*.mjs
+	cd site && ./node_modules/.bin/eslint ../builder/*.mjs ../builder/*.js
 
 test-site:
 	cd site && npm test

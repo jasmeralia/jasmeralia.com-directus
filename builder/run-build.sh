@@ -18,6 +18,44 @@ DEPLOY_MANIFEST_PATH="${DEPLOY_MANIFEST_PATH:-${ASTRO_DIR%/*}/.site-deploy-manif
 # gitignored) so the directory exists on a fresh checkout.
 BUILD_DIR="${ASTRO_DIR%/*}/tmp-site"
 
+unset __BUILDER_RUNTIME_DIRECTUS_TOKEN
+unset __BUILDER_RUNTIME_AWS_ACCESS_KEY_ID
+unset __BUILDER_RUNTIME_AWS_SECRET_ACCESS_KEY
+__BUILDER_RUNTIME_DIRECTUS_TOKEN="${DIRECTUS_TOKEN:-${DIRECTUS_STATIC_TOKEN:-}}"
+__BUILDER_RUNTIME_AWS_ACCESS_KEY_ID="${AWS_ACCESS_KEY_ID:-}"
+__BUILDER_RUNTIME_AWS_SECRET_ACCESS_KEY="${AWS_SECRET_ACCESS_KEY:-}"
+unset AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY WEBHOOK_SECRET WEBHOOK_SECRET_PREVIOUS
+unset DIRECTUS_TOKEN DIRECTUS_STATIC_TOKEN
+
+without_credentials() (
+  unset AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY WEBHOOK_SECRET WEBHOOK_SECRET_PREVIOUS
+  unset DIRECTUS_TOKEN DIRECTUS_STATIC_TOKEN
+  "$@"
+)
+
+with_directus_token() (
+  unset AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY WEBHOOK_SECRET WEBHOOK_SECRET_PREVIOUS
+  unset DIRECTUS_TOKEN DIRECTUS_STATIC_TOKEN
+  if [[ -z "$__BUILDER_RUNTIME_DIRECTUS_TOKEN" ]]; then
+    echo "ERROR: DIRECTUS_TOKEN is not set"
+    exit 2
+  fi
+  export DIRECTUS_TOKEN="$__BUILDER_RUNTIME_DIRECTUS_TOKEN"
+  "$@"
+)
+
+with_publish_credentials() (
+  unset AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY WEBHOOK_SECRET WEBHOOK_SECRET_PREVIOUS
+  unset DIRECTUS_TOKEN DIRECTUS_STATIC_TOKEN
+  if [[ -z "$__BUILDER_RUNTIME_AWS_ACCESS_KEY_ID" || -z "$__BUILDER_RUNTIME_AWS_SECRET_ACCESS_KEY" ]]; then
+    echo "ERROR: AWS publishing credentials are not set"
+    exit 2
+  fi
+  export AWS_ACCESS_KEY_ID="$__BUILDER_RUNTIME_AWS_ACCESS_KEY_ID"
+  export AWS_SECRET_ACCESS_KEY="$__BUILDER_RUNTIME_AWS_SECRET_ACCESS_KEY"
+  "$@"
+)
+
 BUILD_START_MS=0
 TIMING_STAGE=""
 TIMING_STAGE_START_MS=0
@@ -105,7 +143,7 @@ cd "$BUILD_DIR"
 if [[ -f package-lock.json ]]; then
   timing_start npm_audit_fix
   echo "==> Attempting automatic npm audit remediation"
-  if npm audit fix --package-lock-only; then
+  if without_credentials npm audit fix --package-lock-only; then
     echo "==> npm audit auto-fix completed"
   else
     echo "==> npm audit auto-fix did not fully resolve all vulnerabilities; continuing"
@@ -116,9 +154,9 @@ fi
 timing_start npm_ci
 # Use npm ci when lockfile exists; fallback to npm install.
 if [[ -f package-lock.json ]]; then
-  npm ci
+  without_credentials npm ci
 else
-  npm install
+  without_credentials npm install
 fi
 timing_end
 
@@ -126,13 +164,13 @@ timing_start npm_audit
 # Fail the build if npm audit reports any vulnerability, except the specific
 # no-fix-available advisories accepted in audit-gate.mjs. Print the plain
 # report first for visibility; its exit code is intentionally not what gates.
-npm audit || true
+without_credentials npm audit || true
 # Write the JSON to a file rather than piping it: `npm audit --json` exits
 # non-zero whenever it finds anything, which would trip pipefail even for
 # accepted advisories.
 AUDIT_JSON="${BUILD_DIR}/npm-audit.json"
-npm audit --json > "$AUDIT_JSON" || true
-node /srv/audit-gate.mjs < "$AUDIT_JSON"
+without_credentials npm audit --json > "$AUDIT_JSON" || true
+without_credentials node /srv/audit-gate.mjs < "$AUDIT_JSON"
 timing_end
 
 # Provide DIRECTUS_URL to the build if your Astro code reads it.
@@ -140,12 +178,13 @@ timing_end
 # You may want to map this to PUBLIC_ variables depending on your Astro config.
 ASTRO_BUILD_LOG="${BUILD_DIR}/astro-build.log"
 timing_start astro_build
-npx astro build 2>&1 | tee "$ASTRO_BUILD_LOG"
-node /srv/parse-astro-build-log.mjs "$ASTRO_BUILD_LOG"
+with_directus_token npx astro build 2>&1 \
+  | without_credentials tee "$ASTRO_BUILD_LOG"
+without_credentials node /srv/parse-astro-build-log.mjs "$ASTRO_BUILD_LOG"
 timing_end
 
 timing_start pagefind_index
-npx pagefind --site dist
+without_credentials npx pagefind --site dist
 timing_end
 
 # Astro default output is dist/
@@ -159,7 +198,7 @@ echo "==> Publishing dist/ to s3://$AWS_S3_BUCKET/"
 # Compare SHA-256 content manifests so only byte-changed files are uploaded.
 # This catches same-size edits without re-uploading unchanged generated pages.
 timing_start s3_publish
-node /srv/sync-dist.mjs \
+with_publish_credentials node /srv/sync-dist.mjs \
   "$BUILD_DIR/dist" \
   "$DEPLOY_MANIFEST_PATH" \
   "$AWS_S3_BUCKET" \
@@ -172,7 +211,8 @@ if [[ "$INVALIDATE_ON_PUBLISH" == "true" ]]; then
   else
     timing_start cloudfront_invalidation
     echo "==> Creating CloudFront invalidation for /*"
-    aws cloudfront create-invalidation --distribution-id "$CLOUDFRONT_DISTRIBUTION_ID" --paths "/*"
+    with_publish_credentials aws cloudfront create-invalidation \
+      --distribution-id "$CLOUDFRONT_DISTRIBUTION_ID" --paths "/*"
     timing_end
   fi
 fi

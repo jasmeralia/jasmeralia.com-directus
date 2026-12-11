@@ -8,6 +8,17 @@ Copy `../jasmeralia.com-mcp-scripts/.mcp.json.example` to `.mcp.json` at the rep
 
 **All credentials must be loaded from `.mcp.json` — never hardcode tokens, API keys, or passwords in scripts or documentation.** See `../jasmeralia.com-mcp-scripts/.mcp.json.example` for the required key structure.
 
+## Deployment secrets
+
+The TrueNAS Compose deployment keeps secrets in per-service files outside this
+read-write repository checkout. See [docs/secrets-rotation.md](docs/secrets-rotation.md)
+for the host directory layout, ownership, file modes, migration sequence, and
+rollback/validation steps. Do not put secret values in `docker-compose.yml`,
+`environment:`, `.env`, command arguments, logs, or docs. The builder reads its
+secret env file through `BUILDER_ENV_FILE`; Directus and PostgreSQL use their
+supported `*_FILE` settings. Keep PostgreSQL `5432:5432` LAN-published for
+Databasus, Adminer, and agents/scripts.
+
 ## Project context
 
 - **Directus instance**: https://directus.jasmer.tools
