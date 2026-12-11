@@ -26,6 +26,7 @@ export type GameBundleMember = {
   section_data_status?: BundleSectionDataStatus | null;
   section_noun?: string | null;
   current_section?: number | null;
+  current_render?: number | null;
   sections?: GameSection[] | null;
   source_game_id?: BundleSourceGame | number | null;
 };
@@ -173,6 +174,7 @@ export const bundleProgressSummary = (
         member.player_status,
         currentSection?.completed ?? false,
         member.sections,
+        member.current_render,
       );
       return {
         label: `${member.title}: ${noun} ${current}/${total}`,

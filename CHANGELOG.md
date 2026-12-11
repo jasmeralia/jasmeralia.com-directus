@@ -1,5 +1,8 @@
 # Changelog
 
+## [1.0.313] - 2026-12-10
+- Progress: track renders seen in the current linear section, clamp observations to the section render count, and report percentage changes in history and feeds.
+
 ## [1.0.312] - 2026-12-10
 - Progress: show section totals with 0% progress and add a Section Data Present + Currently Complete review filter.
 

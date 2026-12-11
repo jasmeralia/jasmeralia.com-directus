@@ -174,6 +174,7 @@ const bundleDelta = (record: Record<string, unknown> | null): Record<string, unk
     "section_data_status",
     "section_noun",
     "current_section",
+    "current_render",
   ];
   return Object.fromEntries(
     fields

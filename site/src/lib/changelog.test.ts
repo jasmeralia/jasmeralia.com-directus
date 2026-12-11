@@ -180,6 +180,57 @@ describe("changelog value formatting", () => {
     ).toBe(`**Current Progress**: Ch 1 (1/3, 10%) ${deltaArrow} Ch 2 (2/3, 30%)`);
   });
 
+  it("reports current-render changes only when the displayed progress percentage changes", () => {
+    const sections = [
+      { number: 1, title: "Prologue", render_count: 100 },
+      { number: 2, title: "The Arrival", render_count: 100 },
+      { number: 3, title: "Finale", render_count: 300 },
+    ];
+    const previous = {
+      current_section: 2,
+      current_render: 25,
+      player_status: "in_progress",
+      section_noun: "Chapter",
+    };
+    const current = { ...previous, current_render: 50 };
+
+    expect(fmtDelta({ current_render: 50 }, previous, current, sections)).toBe(
+      `**Current Progress**: The Arrival (2/3, 25%) ${deltaArrow} The Arrival (2/3, 30%)`,
+    );
+    expect(fmtDelta(
+      { current_render: 26 },
+      previous,
+      { ...previous, current_render: 26 },
+      sections,
+    )).toBe("");
+  });
+
+  it("does not report current-render progress for waiting, completed, or invalid updates", () => {
+    const sections = [
+      { number: 1, title: "One", render_count: 100 },
+      { number: 2, title: "Two", render_count: 100 },
+    ];
+    const previous = { current_section: 2, current_render: 0, player_status: "waiting_for_update" };
+    expect(fmtDelta(
+      { current_render: 100 },
+      previous,
+      { ...previous, current_render: 100 },
+      sections,
+    )).toBe("");
+    expect(fmtDelta(
+      { current_render: 100 },
+      { ...previous, player_status: "completed" },
+      { ...previous, current_render: 100, player_status: "completed" },
+      sections,
+    )).toBe("");
+    expect(fmtDelta(
+      { current_render: -1 },
+      { ...previous, current_render: -2, player_status: "in_progress" },
+      { ...previous, current_render: -1, player_status: "in_progress" },
+      sections,
+    )).toBe("");
+  });
+
   it("shows an em dash when current_section becomes undefined", () => {
     expect(
       fmtDelta(

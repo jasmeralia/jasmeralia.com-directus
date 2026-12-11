@@ -193,6 +193,22 @@ describe("review, member, tier, and create events", () => {
       isDelete: false,
     })?.body).toBe("**Play Status**: In Progress \u2192 Completed");
     expect(describeMemberEvent({
+      revision: {
+        ...memberRevision,
+        activity: { id: 12, action: "update", timestamp: "2026-10-01T00:00:00Z" },
+        data: { title: "Member", player_status: "in_progress", section_noun: "Episode", current_section: 2, current_render: 50 },
+        delta: { current_render: 50 },
+      },
+      previousData: { title: "Member", player_status: "in_progress", section_noun: "Episode", current_section: 2, current_render: 25 },
+      sections: [
+        { number: 1, title: "Episode 1", render_count: 100 },
+        { number: 2, title: "Episode 2", render_count: 100 },
+        { number: 3, title: "Episode 3", render_count: 300 },
+      ],
+      isCreate: false,
+      isDelete: false,
+    })?.body).toBe("**Current Progress**: Episode 2 (2/3, 25%) → Episode 2 (2/3, 30%)");
+    expect(describeMemberEvent({
       revision: { ...memberRevision, delta: { sort: 2 } }, previousData: null, sections: null, isCreate: false, isDelete: false,
     })).toBeNull();
     expect(describeMemberEvent({ revision: { ...memberRevision, data: null }, previousData: null, sections: null, isCreate: false, isDelete: true })).toEqual({

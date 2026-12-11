@@ -158,6 +158,36 @@ describe("sectionProgressPercent", () => {
     expect(sectionProgressPercent(2, 3, "in_progress", true, sections)).toBe(40);
   });
 
+  it("uses valid current-render progress, including zero, and clamps it to the section", () => {
+    const sections: GameSection[] = [
+      { number: 1, title: "One", render_count: 100 },
+      { number: 2, title: "Two", render_count: 100 },
+      { number: 3, title: "Three", render_count: 300 },
+    ];
+
+    expect(sectionProgressPercent(2, 3, "in_progress", false, sections, 0)).toBe(20);
+    expect(sectionProgressPercent(2, 3, "in_progress", false, sections, 25)).toBe(25);
+    expect(sectionProgressPercent(2, 3, "in_progress", false, sections, 500)).toBe(40);
+  });
+
+  it("keeps estimated progress for invalid current renders and ignores the override for completed or waiting games", () => {
+    const sections: GameSection[] = [
+      { number: 1, title: "One", render_count: 100 },
+      { number: 2, title: "Two", render_count: 100 },
+      { number: 3, title: "Three", render_count: 300 },
+    ];
+
+    expect(sectionProgressPercent(2, 3, "in_progress", false, sections, -1)).toBe(30);
+    expect(sectionProgressPercent(2, 3, "in_progress", false, sections, 10.5)).toBe(30);
+    expect(sectionProgressPercent(2, 3, "waiting_for_update", false, sections, 0)).toBe(40);
+    expect(sectionProgressPercent(2, 3, "completed", false, sections, 0)).toBe(100);
+    expect(sectionProgressPercent(2, 3, "in_progress", false, [
+      ...sections.slice(0, 1),
+      { number: 2, title: "Two", render_count: 0 },
+      ...sections.slice(2),
+    ], 10)).toBe(25);
+  });
+
   it("uses section-count progress if any render count is missing", () => {
     const sections: GameSection[] = [
       { number: 1, title: "One", render_count: 100 },
@@ -213,6 +243,27 @@ describe("sectionProgressSummary", () => {
       title: "Two: 2 of 3 Episodes",
       percent: 30,
     });
+  });
+
+  it("uses current-render progress for linear games and ignores it for nonlinear games", () => {
+    const sections = [
+      { number: 1, title: "One", render_count: 100 },
+      { number: 2, title: "Two", render_count: 100 },
+      { number: 3, title: "Three", render_count: 300 },
+    ];
+    expect(sectionProgressSummary({
+      player_status: "in_progress",
+      current_section: 2,
+      current_render: 25,
+      sections,
+    })?.percent).toBe(25);
+    expect(sectionProgressSummary({
+      section_style: "nonlinear",
+      player_status: "in_progress",
+      current_section: 2,
+      current_render: 25,
+      sections: sections.map((section, index) => ({ ...section, completed: index === 0 })),
+    })?.percent).toBe(33);
   });
 
   it("gives full credit when the current linear section is itself marked completed", () => {

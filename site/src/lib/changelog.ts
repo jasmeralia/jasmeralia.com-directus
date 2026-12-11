@@ -23,8 +23,8 @@ export const SKIP_DELTA = new Set([
   "synopsis", "synopsis_source",
 ]);
 
-// current_section is formatted specially (see fmtDelta) using the game's
-// section_noun, so it has no plain FIELD_LABEL entry.
+// current_section and current_render are formatted together (see fmtDelta)
+// using the game's section noun and section rows, so they have no plain labels.
 export const FIELD_LABEL: Record<string, string> = {
   title: "Title",
   release_year: "Year",
@@ -90,10 +90,35 @@ export function humanVal(field: string, val: unknown, enumLabels?: EnumFieldLabe
   return String(val);
 }
 
+const currentProgressState = (
+  record: Record<string, unknown> | null | undefined,
+  sections: GameSection[] | null | undefined,
+): { label: string; percent: number } | null => {
+  if (record?.section_style === "nonlinear") return null;
+  const current = record?.current_section;
+  const total = sections?.length ?? 0;
+  if (!Number.isInteger(current) || total <= 0) return null;
+  const number = current as number;
+  const section = sections?.find((row) => row.number === number);
+  const percent = sectionProgressPercent(
+    number,
+    total,
+    record?.player_status as string | null | undefined,
+    Boolean(section?.completed),
+    sections,
+    record?.current_render as number | null | undefined,
+  );
+  const noun = sectionNoun(record?.section_noun as string | null | undefined);
+  return {
+    label: `${section?.title ?? `${noun} ${number}`} (${number}/${total}, ${percent}%)`,
+    percent,
+  };
+};
+
 // Build a Discord-markdown description from a revision delta.
 // prevData is the full data snapshot from the previous revision (for "from" values).
 // currentData is the full snapshot as of this revision, used to look up
-// section_noun for formatting current_section changes.
+// section_noun and current_render for formatting progress changes.
 // sections is the game's (or bundle member's) own ordered section list, used to
 // prefer a real section title over a generic "noun + number" label.
 export function fmtDelta(
@@ -138,6 +163,7 @@ export function fmtDelta(
           playerStatus,
           Boolean(match?.completed),
           sections,
+          (v === prev?.current_section ? prev?.current_render : currentData?.current_render) as number | null | undefined,
         );
         return `${base} (${v}/${total}, ${percent}%)`;
       };
@@ -150,6 +176,17 @@ export function fmtDelta(
       } else {
         lines.push(`**Current Progress**: ${fmtProgress(newVal)}`);
       }
+      continue;
+    }
+    // current_render overrides the estimated fraction through the active
+    // linear section. Announce only when the displayed whole-number percentage
+    // changes; invalid, nonlinear, completed, waiting, and rounded no-ops stay
+    // out of History and the shared feed.
+    if (f === "current_render") {
+      const before = currentProgressState(prev, sections);
+      const after = currentProgressState(currentData, sections);
+      if (!before || !after || before.percent === after.percent) continue;
+      lines.push(`**Current Progress**: ${before.label} → ${after.label}`);
       continue;
     }
     const label  = FIELD_LABEL[f] ?? f;
