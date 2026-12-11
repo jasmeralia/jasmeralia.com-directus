@@ -157,26 +157,27 @@ export const bundleProgressSummary = (
 
   const active = members.filter(
     (member) => member.player_status === "in_progress"
-      || member.player_status === "on_hold"
-      || member.player_status === "waiting_for_update",
+      || member.player_status === "on_hold",
   );
+  const completed = members.filter(
+    (member) => member.player_status === "completed",
+  ).length;
+  const waiting = members.filter(
+    (member) => member.player_status === "waiting_for_update",
+  ).length;
+  const upToDate = completed + waiting;
+
+  if (active.length > 0 && waiting > 0) {
+    const label = `${upToDate} of ${members.length} included games up to date; ${active.length} in progress`;
+    return {
+      label,
+      title: label,
+      percent: Math.round((upToDate / members.length) * 100),
+    };
+  }
+
   if (active.length === 1) {
     const member = active[0];
-    if (member.player_status === "waiting_for_update") {
-      const progress = sectionProgressSummary(member, { nested: true });
-      if (progress) {
-        return {
-          label: `${member.title}: ${progress.label}`,
-          title: `${member.title}: ${progress.title}`,
-          percent: progress.percent,
-        };
-      }
-      return {
-        label: `${member.title}: Available content: 100%`,
-        title: `${member.title}: All currently available content played`,
-        percent: 100,
-      };
-    }
     const total = member.sections?.length ?? 0;
     const current = typeof member.current_section === "number"
       ? member.current_section
@@ -206,20 +207,32 @@ export const bundleProgressSummary = (
   }
 
   if (active.length > 1) {
-    const waiting = active.filter((member) => member.player_status === "waiting_for_update").length;
-    const label = waiting
-      ? `${active.length} included games in progress or waiting for updates`
-      : `${active.length} included games in progress`;
+    const label = `${active.length} included games in progress`;
     return { label, title: label, percent: null };
   }
 
-  const completed = members.filter(
-    (member) => member.player_status === "completed",
-  ).length;
-  const upToDate = members.filter(
-    (member) => member.player_status === "completed" || member.player_status === "waiting_for_update",
-  ).length;
+  if (waiting === 1 && (members.length === 1 || completed + waiting < members.length)) {
+    const member = members.find((item) => item.player_status === "waiting_for_update")!;
+    const progress = sectionProgressSummary(member, { nested: true });
+    if (progress) {
+      return {
+        label: `${member.title}: ${progress.label}`,
+        title: `${member.title}: ${progress.title}`,
+        percent: progress.percent,
+      };
+    }
+    return {
+      label: `${member.title}: Available content: 100%`,
+      title: `${member.title}: All currently available content played`,
+      percent: 100,
+    };
+  }
+
   if (upToDate === members.length) {
+    if (waiting === 0) {
+      const label = `${completed} of ${members.length} included games completed`;
+      return { label, title: label, percent: 100 };
+    }
     const label = `${upToDate} of ${members.length} included games complete or waiting for updates (100%)`;
     return { label, title: label, percent: 100 };
   }

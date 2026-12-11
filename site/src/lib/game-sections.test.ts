@@ -353,6 +353,28 @@ describe("sectionProgressSummary", () => {
     })).toBeNull();
   });
 
+  it("labels waiting games as fully available without inventing section totals", () => {
+    expect(sectionProgressSummary({
+      player_status: "waiting_for_update",
+      current_section: 2,
+      sections: [],
+    })).toEqual({
+      label: "Available content: 100%",
+      title: "All currently available content played; no section rows are tracked",
+      percent: 100,
+    });
+    expect(sectionProgressSummary({
+      player_status: "waiting_for_update",
+      section_style: "nonlinear",
+      section_noun: "Quest",
+      sections: [],
+    })).toEqual({
+      label: "Available content: 100%",
+      title: "All currently available content played; no section rows are tracked",
+      percent: 100,
+    });
+  });
+
   it("counts completed quests for nonlinear games instead of using current_section", () => {
     expect(sectionProgressSummary({
       player_status: "in_progress",

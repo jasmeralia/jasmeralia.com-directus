@@ -115,27 +115,28 @@ const currentProgressState = (
   };
 };
 
-const waitingStatusLabel = (
+const waitingStatusContext = (
   record: Record<string, unknown> | null | undefined,
   sections: GameSection[] | null | undefined,
-  enumLabels?: EnumFieldLabels,
 ): string => {
-  if (record?.player_status !== "waiting_for_update") {
-    return humanVal("player_status", record?.player_status, enumLabels);
-  }
-  const noun = sectionNoun(record.section_noun as string | null | undefined);
+  const noun = sectionNoun(record?.section_noun as string | null | undefined);
   const nounPlural = pluralizeNoun(noun);
-  if (record.section_style === "nonlinear") {
-    const completed = (sections ?? []).filter((section) => section.completed).length;
-    return `Waiting for Update (available content: 100%; section tracker: ${completed}/${sections?.length ?? 0} ${nounPlural} marked complete)`;
+  if (!sections?.length) {
+    return record?.section_style === "nonlinear"
+      ? "no quest rows are tracked"
+      : "no section rows are tracked";
   }
-  const current = record.current_section;
+  if (record?.section_style === "nonlinear") {
+    const completed = (sections ?? []).filter((section) => section.completed).length;
+    return `section tracker: ${completed}/${sections.length} ${nounPlural} marked complete`;
+  }
+  const current = record?.current_section;
   if (Number.isInteger(current)) {
     const number = current as number;
     const title = sections?.find((section) => section.number === number)?.title ?? `${noun} ${number}`;
-    return `Waiting for Update (available content: 100%; latest tracked section: ${title}, ${number}/${sections?.length ?? 0} ${nounPlural})`;
+    return `latest tracked section: ${title}, ${number}/${sections.length} ${nounPlural}`;
   }
-  return `Waiting for Update (available content: 100%; current section not recorded, ${sections?.length ?? 0} ${nounPlural} tracked)`;
+  return `current section not recorded, ${sections.length} ${nounPlural} tracked`;
 };
 
 // Build a Discord-markdown description from a revision delta.
@@ -217,19 +218,18 @@ export function fmtDelta(
     const oldVal = prev?.[f] ?? null;
     if (f === "player_status" && isPlanningStatusChange(oldVal, newVal)) continue;
     if (oldVal !== null && oldVal !== undefined) {
-      const fromLabel = f === "player_status" && oldVal === "waiting_for_update"
-        ? waitingStatusLabel(prev, sections, enumLabels)
-        : humanVal(f, oldVal, enumLabels);
-      const toLabel   = f === "player_status" && newVal === "waiting_for_update"
-        ? waitingStatusLabel(currentData, sections, enumLabels)
-        : humanVal(f, newVal, enumLabels);
+      const fromLabel = humanVal(f, oldVal, enumLabels);
+      const toLabel   = humanVal(f, newVal, enumLabels);
       if (fromLabel === toLabel) continue; // no-op write (e.g. re-saved unchanged)
       lines.push(`**${label}**: ${fromLabel} → ${toLabel}`);
+      if (f === "player_status" && newVal === "waiting_for_update") {
+        lines.push(`**Available Content**: 100% (${waitingStatusContext(currentData, sections)})`);
+      }
     } else {
-      const shown = f === "player_status" && newVal === "waiting_for_update"
-        ? waitingStatusLabel(currentData, sections, enumLabels)
-        : humanVal(f, newVal, enumLabels);
-      lines.push(`**${label}**: ${shown}`);
+      lines.push(`**${label}**: ${humanVal(f, newVal, enumLabels)}`);
+      if (f === "player_status" && newVal === "waiting_for_update") {
+        lines.push(`**Available Content**: 100% (${waitingStatusContext(currentData, sections)})`);
+      }
     }
   }
   return lines.join("\n");

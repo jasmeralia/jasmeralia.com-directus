@@ -1,5 +1,8 @@
 # Changelog
 
+## [1.0.316] - 2026-12-10
+- Progress: classify completion only on confirmed transitions, show Waiting for Update as fully up to date without section-row denominators, preserve linked status labels in History, and document current-render and historical-row limitations.
+
 ## [1.0.315] - 2026-12-10
 - Progress: give Waiting for Update a truthful full-available-content label with section context across cards, franchise cards, History, and RSS; preserve completion transitions through feed consolidation and cover the completed-member classification regression.
 

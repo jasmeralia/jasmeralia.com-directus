@@ -2,7 +2,7 @@
   "name": "astro-jasmeralia",
   "type": "module",
   "private": true,
-  "version": "1.0.315",
+  "version": "1.0.316",
   "scripts": {
     "dev": "astro dev",
     "build": "astro build && pagefind --site dist",

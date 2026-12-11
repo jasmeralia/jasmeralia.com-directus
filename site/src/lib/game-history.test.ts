@@ -16,7 +16,7 @@ describe("buildGameHistory", () => {
   it("includes music list and track runs without exposing track metadata", () => {
     const entries = buildGameHistory({
       gameId: 7,
-      reviews: [], tierEntries: [], links: [], bundleMembers: [], genreLinks: [],
+      reviews: [], tierEntries: [], links: [], bundleMembers: [],
       musicLists: [{ id: 90, games_id: 7, title: "Soundtrack" }],
       ...emptyHistoryInputs(),
       allMusicListRevisions: [
@@ -716,6 +716,17 @@ describe("deltaLinesToHtml", () => {
     });
 
     expect(html).toContain('<a href="/played_statuses/playing_now/index.html">Playing Now</a>');
+  });
+
+  it("keeps waiting status link text exact and renders available-content context separately", () => {
+    const html = deltaLinesToHtml(
+      "**Play Status**: In Progress → Waiting for Update\n**Available Content**: 100% (no section rows are tracked)",
+      {},
+      { player_status: [{ value: "waiting_for_update", label: "Waiting for Update" }] },
+    );
+    expect(html).toContain('<a href="/played_statuses/waiting_for_update/index.html">Waiting for Update</a>');
+    expect(html).toContain("<strong>Available Content</strong>: 100% (no section rows are tracked)");
+    expect(html).not.toContain("available content: 100%;");
   });
 
   it("links genres by name and leaves unknown genres as text", () => {

@@ -909,7 +909,7 @@ const coverStackStyle = [
                       )}
                     </div>
                   </div>
-                  {sectionStatus === "tracked" && memberSections.length > 0 ? (
+                  {memberProgress && (sectionStatus === "tracked" || member.player_status === "waiting_for_update") ? (
                     <GameSectionProgress progress={memberProgress} />
                   ) : null}
                   {sectionStatus === "tracked" && memberSections.length > 0 ? (
@@ -967,9 +967,9 @@ const coverStackStyle = [
       ) : null}
 
       {isNonlinear ? (
-        displaySections.length > 0 ? (
+        displaySections.length > 0 || game.player_status === "waiting_for_update" ? (
           <div class="section panel">
-            <div class="label">{pluralizeNoun(noun)}</div>
+            <div class="label">{displaySections.length > 0 ? pluralizeNoun(noun) : "Progress"}</div>
             <GameSectionProgress progress={directProgress} />
             {sectionGroups.map((group) => (
               <div class="quest-category">
@@ -1000,9 +1000,9 @@ const coverStackStyle = [
             ))}
           </div>
         ) : null
-      ) : sections.length > 0 ? (
+      ) : sections.length > 0 || game.player_status === "waiting_for_update" ? (
         <div class="section panel">
-          <div class="label">{pluralizeNoun(noun)}</div>
+          <div class="label">{sections.length > 0 ? pluralizeNoun(noun) : "Progress"}</div>
           {directProgress ? (
             <GameSectionProgress progress={directProgress} />
           ) : (

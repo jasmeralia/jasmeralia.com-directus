@@ -356,7 +356,7 @@ describe("changelog value formatting", () => {
         { number: 1, title: "Opening", completed: false },
         { number: 2, title: "Finale", completed: false },
       ],
-    )).toBe("**Play Status**: In Progress → Waiting for Update (available content: 100%; latest tracked section: Opening, 1/2 Chapters)");
+    )).toBe("**Play Status**: In Progress → Waiting for Update\n**Available Content**: 100% (latest tracked section: Opening, 1/2 Chapters)");
 
     expect(fmtDelta(
       { player_status: "waiting_for_update" },
@@ -366,7 +366,16 @@ describe("changelog value formatting", () => {
         { number: 1, title: "One", completed: false },
         { number: 2, title: "Two", completed: true },
       ],
-    )).toContain("section tracker: 1/2 Quests marked complete");
+    )).toContain("**Available Content**: 100% (section tracker: 1/2 Quests marked complete)");
+  });
+
+  it("does not render a zero-denominator progress label for waiting status", () => {
+    expect(fmtDelta(
+      { player_status: "waiting_for_update" },
+      { player_status: "in_progress" },
+      { player_status: "waiting_for_update", current_section: 2, section_noun: "Chapter" },
+      [],
+    )).toBe("**Play Status**: In Progress → Waiting for Update\n**Available Content**: 100% (no section rows are tracked)");
   });
 
   it("keeps moves between not_started and plan_to_play out of the change feed", () => {

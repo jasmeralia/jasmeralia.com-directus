@@ -185,6 +185,14 @@ export const sectionProgressSummary = (
     ? orderedSections(entry.sections)
     : directGameSections(entry.sections);
 
+  if (entry.player_status === "waiting_for_update" && sections.length === 0) {
+    return {
+      label: "Available content: 100%",
+      title: "All currently available content played; no section rows are tracked",
+      percent: 100,
+    };
+  }
+
   if (entry.section_style === "nonlinear") {
     const noun = sectionNoun(entry.section_noun);
     const nounPlural = pluralizeNoun(noun);
