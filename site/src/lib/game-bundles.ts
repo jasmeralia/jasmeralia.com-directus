@@ -211,7 +211,7 @@ export const bundleProgressSummary = (
     return { label, title: label, percent: null };
   }
 
-  if (waiting === 1 && (members.length === 1 || completed + waiting < members.length)) {
+  if (members.length === 1 && waiting === 1) {
     const member = members.find((item) => item.player_status === "waiting_for_update")!;
     const progress = sectionProgressSummary(member, { nested: true });
     if (progress) {
@@ -236,10 +236,12 @@ export const bundleProgressSummary = (
     const label = `${upToDate} of ${members.length} included games complete or waiting for updates (100%)`;
     return { label, title: label, percent: 100 };
   }
-  const label = `${completed} of ${members.length} included games completed`;
+  const label = waiting > 0
+    ? `${upToDate} of ${members.length} included games up to date`
+    : `${completed} of ${members.length} included games completed`;
   return {
     label,
     title: label,
-    percent: Math.round((completed / members.length) * 100),
+    percent: Math.round(((waiting > 0 ? upToDate : completed) / members.length) * 100),
   };
 };

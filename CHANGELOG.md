@@ -1,5 +1,8 @@
 # Changelog
 
+## [1.0.317] - 2026-12-10
+- Progress: require an explicit completed status transition for feed completion badges, correct mixed bundle summaries, show truthful Waiting for Update context without section rows, and clarify current-render reset behavior.
+
 ## [1.0.316] - 2026-12-10
 - Progress: classify completion only on confirmed transitions, show Waiting for Update as fully up to date without section-row denominators, preserve linked status labels in History, and document current-render and historical-row limitations.
 

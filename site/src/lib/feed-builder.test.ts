@@ -122,13 +122,29 @@ describe("buildFeedEntries", () => {
     mockDirectusFetch(feedRoutes({
       games: [game],
       gameRevisions: [
-        { id: 92, item: "9", collection: "games", data: { ...game, player_status: "waiting_for_update", current_section: 2 }, delta: { player_status: "waiting_for_update" }, activity: { action: "update", timestamp: "2026-10-03T02:00:00Z" } },
+        { id: 92, item: "9", collection: "games", data: { ...game, player_status: "waiting_for_update", current_section: 2 }, delta: { current_section: 2 }, activity: { action: "update", timestamp: "2026-10-03T02:00:00Z" } },
         { id: 91, item: "9", collection: "games", data: { ...game, player_status: "in_progress", current_section: 2 }, delta: {}, activity: { action: "update", timestamp: "2026-10-03T01:00:00Z" } },
       ],
     }));
     const entry = (await buildFeedEntries())[0];
-    expect(entry.description).toContain("**Available Content**: 100% (no section rows are tracked)");
+    expect(entry.description).toContain("Available content: 100% (no section rows are tracked)");
     expect(entry.description).not.toMatch(/\b2\/0\b/);
+  });
+
+  it("includes available-content context when a waiting game is created", async () => {
+    const game = { id: 9, title: "Waiting Game", slug: "waiting-game" };
+    mockDirectusFetch(feedRoutes({
+      games: [game],
+      gameRevisions: [{
+        id: 92, item: "9", collection: "games",
+        data: { ...game, player_status: "waiting_for_update" },
+        delta: { player_status: "waiting_for_update" },
+        activity: { action: "create", timestamp: "2026-10-03T02:00:00Z" },
+      }],
+    }));
+    const entry = (await buildFeedEntries())[0];
+    expect(entry.description).toContain("**Play Status**: Waiting for Update");
+    expect(entry.description).toContain("**Available Content**: 100% (no section rows are tracked)");
   });
 
   it("announces a synopsis-only Steam backfill without exposing its text", async () => {
@@ -816,9 +832,15 @@ describe("buildFeedEntries", () => {
           },
           {
             id: 45, item: "30", collection: "games",
-            data: { title: "Saints & Sinners", slug: "saints-sinners", player_status: "in_progress" },
+            data: { title: "Saints & Sinners", slug: "saints-sinners", player_status: "completed" },
             delta: { player_status: "completed" },
             activity: { action: "update", timestamp: "2026-09-16T06:00:00Z" },
+          },
+          {
+            id: 44, item: "30", collection: "games",
+            data: { title: "Saints & Sinners", slug: "saints-sinners", player_status: "in_progress" },
+            delta: { player_status: "in_progress" },
+            activity: { action: "update", timestamp: "2026-09-16T05:50:00Z" },
           },
         ],
         games: [game],
@@ -845,6 +867,44 @@ describe("buildFeedEntries", () => {
             activity: { action: "update", timestamp: "2026-09-16T06:20:00Z" },
           },
         ],
+        games: [game],
+      }));
+      const entries = await buildFeedEntries();
+      expect(entries).toHaveLength(1);
+      expect(entries[0].completed).toBe(false);
+    });
+
+    it("does not classify a title-only edit as completion when its snapshot follows an in-progress revision", async () => {
+      mockDirectusFetch(feedRoutes({
+        gameRevisions: [
+          {
+            id: 52, item: "30", collection: "games",
+            data: { title: "Renamed Game", slug: "saints-sinners", player_status: "completed" },
+            delta: { title: "Renamed Game" },
+            activity: { action: "update", timestamp: "2026-09-16T06:50:00Z" },
+          },
+          {
+            id: 51, item: "30", collection: "games",
+            data: { title: "Saints & Sinners", slug: "saints-sinners", player_status: "in_progress" },
+            delta: { player_status: "in_progress" },
+            activity: { action: "update", timestamp: "2026-09-16T06:40:00Z" },
+          },
+        ],
+        games: [game],
+      }));
+      const entries = await buildFeedEntries();
+      expect(entries).toHaveLength(1);
+      expect(entries[0].completed).toBe(false);
+    });
+
+    it("does not classify a title edit as completion when prior status evidence is missing", async () => {
+      mockDirectusFetch(feedRoutes({
+        gameRevisions: [{
+          id: 50, item: "30", collection: "games",
+          data: { title: "Renamed Completed Game", slug: "saints-sinners", player_status: "completed" },
+          delta: { title: "Renamed Completed Game", player_status: "completed" },
+          activity: { action: "update", timestamp: "2026-09-16T06:50:00Z" },
+        }],
         games: [game],
       }));
       const entries = await buildFeedEntries();

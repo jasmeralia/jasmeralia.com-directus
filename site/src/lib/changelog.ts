@@ -176,6 +176,9 @@ export function fmtDelta(
         const noun = sectionNoun(snapshot?.section_noun as string | null | undefined);
         const match = sections?.find((section) => section.number === v);
         const base  = match?.title ?? `${noun} ${humanVal(f, v)}`;
+        if (snapshot?.player_status === "waiting_for_update" && total <= 0) {
+          return `Available content: 100% (${waitingStatusContext(snapshot, sections)})`;
+        }
         if (total <= 0 || typeof v !== "number") return base;
         if (snapshot?.player_status === "waiting_for_update") {
           return `Available content: 100% (latest tracked section: ${base}, ${v}/${total})`;
@@ -276,6 +279,9 @@ export function fmtNewGame(data: Record<string, unknown>, genres: string[], enum
   for (const [f, label] of fields) {
     const v = data[f];
     if (v !== null && v !== undefined) lines.push(`**${label}**: ${humanVal(f, v, enumLabels)}`);
+  }
+  if (data.player_status === "waiting_for_update") {
+    lines.push(`**Available Content**: 100% (${waitingStatusContext(data, null)})`);
   }
   if (genres.length) lines.push(`**Genres**: ${genres.join(", ")}`);
   return lines.join("\n");

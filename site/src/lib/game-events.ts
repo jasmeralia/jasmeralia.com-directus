@@ -172,7 +172,6 @@ const bundleDelta = (record: Record<string, unknown> | null): Record<string, unk
     "cover_image",
     "player_status",
     "section_data_status",
-    "section_style",
     "section_noun",
     "current_section",
     "current_render",

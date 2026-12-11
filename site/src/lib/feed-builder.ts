@@ -272,7 +272,9 @@ function buildGameEntry(
     imageUrl: imgUrl,
     guid: rssGuid("game", slug, gameGuidEvent(rev, synopsisChange), date, `game revision ${rev.id}`),
     nsfw: isGameNsfw(gameItem ?? {}),
-    completed: Boolean(prevData && prevData.player_status !== "completed")
+    completed: prevData !== null
+      && prevData.player_status !== "completed"
+      && rev.delta?.player_status === "completed"
       && rev.data?.player_status === "completed",
   };
 }
@@ -594,7 +596,9 @@ function buildBundleMemberEntry(
     ),
     nsfw: isGameNsfw(gameItem),
     completed: !isDelete
-      && Boolean(previousData && previousData.player_status !== "completed")
+      && previousData !== null
+      && previousData.player_status !== "completed"
+      && rev.delta?.player_status === "completed"
       && rev.data?.player_status === "completed",
   };
 }

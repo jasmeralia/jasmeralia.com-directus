@@ -279,6 +279,26 @@ describe("bundleProgressSummary", () => {
     });
   });
 
+  it("uses up-to-date totals for mixed multi-member bundles", () => {
+    expect(bundleProgressSummary({ bundle_members: [
+      member(1, { player_status: "waiting_for_update" }),
+      member(2, { player_status: "not_started" }),
+    ] })).toEqual({
+      label: "1 of 2 included games up to date",
+      title: "1 of 2 included games up to date",
+      percent: 50,
+    });
+    expect(bundleProgressSummary({ bundle_members: [
+      member(1, { player_status: "waiting_for_update" }),
+      member(2, { player_status: "waiting_for_update" }),
+      member(3, { player_status: "not_started" }),
+    ] })).toEqual({
+      label: "2 of 3 included games up to date",
+      title: "2 of 3 included games up to date",
+      percent: 67,
+    });
+  });
+
   it("shows a waiting member's available-content progress without calling rows complete", () => {
     expect(bundleProgressSummary({ bundle_members: [member(1, {
       title: "Waiting Story",

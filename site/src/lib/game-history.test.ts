@@ -13,6 +13,22 @@ const emptyHistoryInputs = () => ({
 });
 
 describe("buildGameHistory", () => {
+  it("shows available-content context for waiting game creation and later section edits without rows", () => {
+    const entries = buildGameHistory({
+      gameId: 7,
+      reviews: [], tierEntries: [], links: [], bundleMembers: [],
+      enumChoices: { player_status: [{ value: "waiting_for_update", label: "Waiting for Update" }] },
+      ...emptyHistoryInputs(),
+      allGameRevisions: [
+        { id: 2, item: "7", collection: "games", data: { title: "Waiting", player_status: "waiting_for_update", current_section: 2 }, delta: { current_section: 2 }, activity: { action: "update", timestamp: "2026-10-02T12:00:00Z" } },
+        { id: 1, item: "7", collection: "games", data: { title: "Waiting", player_status: "waiting_for_update" }, delta: { player_status: "waiting_for_update" }, activity: { action: "create", timestamp: "2026-10-01T12:00:00Z" } },
+      ],
+    });
+    expect(entries).toHaveLength(2);
+    expect(entries.every((entry) => entry.bodyHtml.includes("no section rows are tracked"))).toBe(true);
+    expect(entries[1].bodyHtml).toContain('<a href="/played_statuses/waiting_for_update/index.html">Waiting for Update</a>');
+  });
+
   it("includes music list and track runs without exposing track metadata", () => {
     const entries = buildGameHistory({
       gameId: 7,
