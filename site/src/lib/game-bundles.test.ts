@@ -5,6 +5,7 @@ import {
   bundleProgressSummary,
   effectiveSectionStyle,
   isLinearSectionDataPresentWithoutCurrentSection,
+  isLinearCurrentlyCompleteBeforeLastSection,
   hasBundleMembers,
   shouldShowParentWaitingProgress,
   isSectionDataPresentNoProgress,
@@ -140,6 +141,36 @@ describe("isLinearSectionDataPresentWithoutCurrentSection", () => {
     expect(isLinearSectionDataPresentWithoutCurrentSection({
       section_style: "linear",
       bundle_members: [{ id: 1, slug: "member", title: "Member", section_data_status: "tracked" }],
+    })).toBe(false);
+  });
+});
+
+describe("isLinearCurrentlyCompleteBeforeLastSection", () => {
+  it("matches linear entries whose recorded position precedes the highest direct section number", () => {
+    expect(isLinearCurrentlyCompleteBeforeLastSection({
+      section_style: "linear",
+      current_section: 2,
+      sections: [
+        { number: 1, title: "Chapter 1" },
+        { number: 2, title: "Chapter 2 Part 1" },
+        { number: 3, title: "Chapter 2 Part 2" },
+      ],
+    })).toBe(true);
+  });
+
+  it("excludes last-row positions, missing progress, nonlinear games, and bundle parents", () => {
+    expect(isLinearCurrentlyCompleteBeforeLastSection({
+      section_style: "linear", current_section: 3, sections: [{ number: 3, title: "Last" }],
+    })).toBe(false);
+    expect(isLinearCurrentlyCompleteBeforeLastSection({
+      section_style: "linear", current_section: null, sections: [{ number: 3, title: "Last" }],
+    })).toBe(false);
+    expect(isLinearCurrentlyCompleteBeforeLastSection({
+      section_style: "nonlinear", current_section: 1, sections: [{ number: 3, title: "Quest" }],
+    })).toBe(false);
+    expect(isLinearCurrentlyCompleteBeforeLastSection({
+      section_style: "linear", current_section: 1,
+      bundle_members: [member(1)], sections: [{ number: 3, title: "Member section" }],
     })).toBe(false);
   });
 });

@@ -6,10 +6,12 @@ import {
   groupSectionsByCategory,
   isSectionCategoryComplete,
   isSectionComplete,
+  matchesSectionRowFilter,
   orderedSections,
   pluralizeNoun,
   questProgressPercent,
   sectionNoun,
+  sectionCategoryCompletionPercent,
   sectionProgressPercent,
   sectionProgressSummary,
   type GameSection,
@@ -114,6 +116,27 @@ describe("game section helpers", () => {
     expect(isSectionCategoryComplete(complete, entry)).toBe(true);
     expect(isSectionCategoryComplete(partial, entry)).toBe(false);
     expect(isSectionCategoryComplete([], entry)).toBe(false);
+  });
+
+  it("calculates category completion from factual nonlinear row flags", () => {
+    expect(sectionCategoryCompletionPercent([
+      { number: 1, title: "Done", completed: true },
+      { number: 2, title: "Open", completed: false },
+      { number: 3, title: "Unrecorded" },
+    ])).toBe(33);
+    expect(sectionCategoryCompletionPercent([{ number: 1, title: "Open" }])).toBe(0);
+    expect(sectionCategoryCompletionPercent([])).toBe(0);
+  });
+
+  it("filters nonlinear rows by completion flags and is_active independently", () => {
+    const activeCompleted = { completed: true, is_active: true };
+    const inactiveOpen = { completed: false, is_active: false };
+    expect(matchesSectionRowFilter(activeCompleted, "all")).toBe(true);
+    expect(matchesSectionRowFilter(activeCompleted, "complete")).toBe(true);
+    expect(matchesSectionRowFilter(activeCompleted, "active")).toBe(true);
+    expect(matchesSectionRowFilter(activeCompleted, "incomplete")).toBe(false);
+    expect(matchesSectionRowFilter(inactiveOpen, "incomplete")).toBe(true);
+    expect(matchesSectionRowFilter(inactiveOpen, "active")).toBe(false);
   });
 });
 
@@ -437,8 +460,21 @@ describe("sectionProgressSummary", () => {
         { number: 1, title: "One", completed: false },
       ],
     })).toEqual({
-      label: "Completed (100%; tracker: 0/1 Quests marked complete)",
-      title: "Game marked completed; 0 of 1 Quests are marked complete in section data",
+      label: "0/1 Quests complete; 100% optional remaining",
+      title: "Game marked completed; 0 of 1 Quests are marked complete in section data; 100% of tracked content remains optional",
+      percent: 100,
+    });
+  });
+
+  it("shows factual completion and the remaining optional percentage for completed nonlinear games", () => {
+    const sections = Array.from({ length: 396 }, (_, index) => ({
+      number: index + 1,
+      title: `Quest ${index + 1}`,
+      completed: index < 70,
+    }));
+    expect(sectionProgressSummary({ player_status: "completed", section_style: "nonlinear", section_noun: "Quest", sections })).toEqual({
+      label: "70/396 Quests complete; 82% optional remaining",
+      title: "Game marked completed; 70 of 396 Quests are marked complete in section data; 82% of tracked content remains optional",
       percent: 100,
     });
   });

@@ -1,5 +1,8 @@
 # Changelog
 
+## [1.0.327] - 2026-12-11
+- Progress: show factual nonlinear completion and optional remaining percentage, add nonlinear section-group progress and accessible controls, and add a review filter for completed linear games before their final section row.
+
 ## [1.0.326] - 2026-12-11
 - Feeds: keep unanchored sparse titles out of later and deleted-member events, anchor sparse create titles, classify recovered games conservatively, preserve published session GUIDs, and keep silent render saves outside visible event caps.
 

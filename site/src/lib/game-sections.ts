@@ -12,6 +12,18 @@ export type GameSection = {
   bundle_member_id?: number | { id?: number } | null;
 };
 
+export type SectionRowFilter = "all" | "incomplete" | "complete" | "active";
+
+export const matchesSectionRowFilter = (
+  section: Pick<GameSection, "completed" | "is_active">,
+  filter: SectionRowFilter,
+): boolean => {
+  if (filter === "all") return true;
+  if (filter === "complete") return Boolean(section.completed);
+  if (filter === "active") return Boolean(section.is_active);
+  return !section.completed;
+};
+
 export const sectionNoun = (raw: string | null | undefined): string =>
   raw || "Chapter";
 
@@ -89,6 +101,12 @@ export const isSectionCategoryComplete = (
   entry: SectionCompletionEntry,
 ): boolean =>
   sections.length > 0 && sections.every((section) => isSectionComplete(section, entry));
+
+export const sectionCategoryCompletionPercent = (
+  sections: GameSection[],
+): number => sections.length === 0
+  ? 0
+  : Math.round((sections.filter((section) => Boolean(section.completed)).length / sections.length) * 100);
 
 export const groupSectionsByCategory = (
   sections: GameSection[],
@@ -219,9 +237,10 @@ export const sectionProgressSummary = (
       };
     }
     if (entry.player_status === "completed") {
+      const optionalRemaining = Math.round(((sections.length - completedCount) / sections.length) * 100);
       return {
-        label: `Completed (100%; tracker: ${completedCount}/${sections.length} ${nounPlural} marked complete)`,
-        title: `Game marked completed; ${completedCount} of ${sections.length} ${nounPlural} are marked complete in section data`,
+        label: `${completedCount}/${sections.length} ${nounPlural} complete; ${optionalRemaining}% optional remaining`,
+        title: `Game marked completed; ${completedCount} of ${sections.length} ${nounPlural} are marked complete in section data; ${optionalRemaining}% of tracked content remains optional`,
         percent: 100,
       };
     }

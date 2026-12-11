@@ -139,6 +139,23 @@ export const isLinearSectionDataPresentWithoutCurrentSection = (
   && game?.section_style === "linear"
   && typeof game?.current_section !== "number";
 
+// Flags complete/waiting linear entries whose tracked position is behind the
+// last direct section row. This catches stale ordinals after section research
+// inserts or splits rows. Bundle parents keep progress on their members.
+export const isLinearCurrentlyCompleteBeforeLastSection = (
+  game:
+    | (BundleAwareGame & { section_style?: string | null; current_section?: number | null })
+    | null
+    | undefined,
+): boolean => {
+  if (!game || hasBundleMembers(game) || game.section_style !== "linear") return false;
+  if (typeof game.current_section !== "number" || !Number.isInteger(game.current_section)) return false;
+  const sections = directGameSections(game.sections);
+  if (!sections.length) return false;
+  const lastSection = Math.max(...sections.map((section) => section.number));
+  return game.current_section < lastSection;
+};
+
 export type SectionStyleAwareGame = BundleAwareGame & {
   section_style?: string | null;
 };
