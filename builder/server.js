@@ -1,3 +1,5 @@
+/* global clearTimeout, console, process, require, setTimeout, URLSearchParams */
+
 /**
  * Minimal webhook receiver for rebuild + publish.
  *
@@ -12,13 +14,25 @@
  */
 const http = require("http");
 const { spawn } = require("child_process");
+const { loadBuilderEnv } = require("./env-file.js");
+const { matchWebhookSecret, validateWebhookSecrets } = require("./webhook-auth.js");
+
+try {
+  loadBuilderEnv();
+} catch (error) {
+  console.error(`ERROR: ${error.message}`);
+  process.exit(1);
+}
 
 const PORT = parseInt(process.env.PORT || "8099", 10);
 const WEBHOOK_SECRET = process.env.WEBHOOK_SECRET || "";
+const WEBHOOK_SECRET_PREVIOUS = process.env.WEBHOOK_SECRET_PREVIOUS || "";
 const DEBOUNCE_SECONDS = parseInt(process.env.DEBOUNCE_SECONDS || "300", 10);
 
-if (!WEBHOOK_SECRET || WEBHOOK_SECRET.length < 16) {
-  console.error("ERROR: WEBHOOK_SECRET must be set (and should be long/random).");
+try {
+  validateWebhookSecrets(WEBHOOK_SECRET, WEBHOOK_SECRET_PREVIOUS);
+} catch (error) {
+  console.error(`ERROR: ${error.message}`);
   process.exit(1);
 }
 
@@ -70,14 +84,14 @@ function extractReason(body) {
   try {
     const parsed = JSON.parse(body);
     if (parsed && typeof parsed.reason === "string") return parsed.reason;
-  } catch (err) {
+  } catch {
     // Fall through to form parsing.
   }
   try {
     const params = new URLSearchParams(body);
     const reason = params.get("reason");
     return typeof reason === "string" ? reason : null;
-  } catch (err) {
+  } catch {
     return null;
   }
 }
@@ -85,11 +99,17 @@ function extractReason(body) {
 const server = http.createServer((req, res) => {
   if (req.method === "POST" && req.url === "/build") {
     const secret = req.headers["x-webhook-secret"];
-    if (secret !== WEBHOOK_SECRET) {
+    const matchedSecret = matchWebhookSecret(
+      secret,
+      WEBHOOK_SECRET,
+      WEBHOOK_SECRET_PREVIOUS,
+    );
+    if (!matchedSecret) {
       res.writeHead(401, { "Content-Type": "text/plain" });
       res.end("Unauthorized\n");
       return;
     }
+    log(`Webhook secret matched: ${matchedSecret}.`);
 
     let body = "";
     req.on("data", (chunk) => {

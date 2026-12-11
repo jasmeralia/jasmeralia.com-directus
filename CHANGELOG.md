@@ -1,6 +1,7 @@
 # Changelog
 
 ## [1.0.327] - 2026-12-11
+- Security: load builder credentials from a read-only secret file, accept an overlap webhook secret, clear credentials from dependency install/build steps, and document staged secret migration while keeping LAN PostgreSQL access.
 - Progress: show factual nonlinear completion and optional remaining percentage, add nonlinear section-group progress and accessible controls, and add a review filter for completed linear games before their final section row.
 
 ## [1.0.326] - 2026-12-11

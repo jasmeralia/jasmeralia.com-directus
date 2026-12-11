@@ -1,141 +1,82 @@
-version: "3.9"
-
-# TrueNAS / Docker Compose stack:
-# - directus: local-only CMS admin UI (put behind VPN / don't expose publicly)
-# - db: Postgres for Directus
-# - builder: webhook receiver that rebuilds Astro and publishes to S3 + (optional) CloudFront invalidation
-#
-# Expected folder layout on the TrueNAS host:
-#   ./docker-compose.yml
-#   ./builder/Dockerfile
-#   ./builder/server.js
-#   ./builder/run-build.sh
-#   ./site/              (your Astro project repo; contains package.json)
-#
-# Notes:
-# - Directus storage for media is configured via env vars (S3). Directus does NOT need local uploads storage.
-# - The builder container mounts ./site read-only and produces /tmp build output inside the container.
-# - Use a reverse proxy (or TrueNAS ingress) if you want a nice local URL; otherwise access by IP:port.
-
 services:
   db:
-    image: postgres:18-alpine
+    image: postgres:16-alpine
     container_name: cms-db
+    restart: unless-stopped
     environment:
       POSTGRES_DB: directus
       POSTGRES_USER: directus
-      POSTGRES_PASSWORD: ${DIRECTUS_DB_PASSWORD}
+      POSTGRES_PASSWORD_FILE: /run/secrets/postgres_password
+    ports:
+      - "5432:5432"
     volumes:
       - db_data:/var/lib/postgresql/data
+      - ${DIRECTUS_SECRETS_ROOT}/db:/run/secrets:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U directus -d directus"]
       interval: 10s
       timeout: 5s
       retries: 10
-    restart: unless-stopped
-    networks:
-      - cms_net
 
   directus:
     image: directus/directus:latest
     container_name: cms-directus
+    restart: unless-stopped
     depends_on:
       db:
         condition: service_healthy
-    environment:
-      # Core
-      KEY: ${DIRECTUS_KEY}
-      SECRET: ${DIRECTUS_SECRET}
-      ADMIN_EMAIL: ${DIRECTUS_ADMIN_EMAIL}
-      ADMIN_PASSWORD: ${DIRECTUS_ADMIN_PASSWORD}
-
-      # Database
-      DB_CLIENT: pg
-      DB_HOST: db
-      DB_PORT: 5432
-      DB_DATABASE: directus
-      DB_USER: directus
-      DB_PASSWORD: ${DIRECTUS_DB_PASSWORD}
-
-      # App
-      PUBLIC_URL: ${DIRECTUS_PUBLIC_URL}
-
-      # Storage (S3) for uploaded files (screenshots, etc.)
-      STORAGE_LOCATIONS: s3
-      STORAGE_S3_DRIVER: s3
-      STORAGE_S3_KEY: ${AWS_ACCESS_KEY_ID}
-      STORAGE_S3_SECRET: ${AWS_SECRET_ACCESS_KEY}
-      STORAGE_S3_BUCKET: ${AWS_S3_BUCKET}
-      STORAGE_S3_REGION: ${AWS_REGION}
-      # Optional custom endpoint if you ever move to S3-compatible storage (e.g., MinIO/R2):
-      # STORAGE_S3_ENDPOINT:
-      # STORAGE_S3_FORCE_PATH_STYLE: "true"
-
-      # Optional prefix for uploaded media. Directus will store objects under this prefix.
-      STORAGE_S3_ROOT: media
-
-      # Optional: make Directus return CloudFront URLs for assets instead of raw S3 URLs
-      # (Recommended) Set this to your CloudFront domain, e.g. https://d123.cloudfront.net
-      ASSETS_URL: ${ASSETS_URL}
-
-    # Expose locally only. On TrueNAS you can bind to a LAN interface if you want.
     ports:
       - "8055:8055"
-    restart: unless-stopped
-    networks:
-      - cms_net
+    environment:
+      ASSETS_URL: ${ASSETS_URL:-https://jasmeralia.com}
+      CACHE_STORE: redis
+      DB_CLIENT: pg
+      DB_DATABASE: directus
+      DB_HOST: db
+      DB_PASSWORD_FILE: /run/secrets/db_password
+      DB_POOL_MAX: 20
+      DB_POOL_MIN: 5
+      DB_PORT: 5432
+      DB_USER: directus
+      KEY_FILE: /run/secrets/key
+      PM2_INSTANCES: 4
+      PUBLIC_URL: ${DIRECTUS_PUBLIC_URL:-http://localhost:8055}
+      REDIS: ${REDIS_URL:-redis://192.168.1.25:6379}
+      SECRET_FILE: /run/secrets/secret
+      STORAGE_LOCATIONS: s3
+      STORAGE_S3_BUCKET: ${AWS_S3_BUCKET}
+      STORAGE_S3_DRIVER: s3
+      STORAGE_S3_KEY_FILE: /run/secrets/s3_key
+      STORAGE_S3_REGION: ${AWS_REGION:-us-west-2}
+      STORAGE_S3_ROOT: media
+      STORAGE_S3_SECRET_FILE: /run/secrets/s3_secret
+      SYNCHRONIZATION_STORE: redis
+    volumes:
+      - ${DIRECTUS_SECRETS_ROOT}/directus:/run/secrets:ro
 
   builder:
-    build:
-      context: ./builder
-      dockerfile: Dockerfile
-    container_name: site-builder
+    image: ghcr.io/jasmeralia/directus-jasmeralia.com:latest
+    build: ./builder
+    container_name: directus-site-builder
+    restart: unless-stopped
     depends_on:
       - directus
-    environment:
-      # Webhook auth shared secret. Set to a long random value in your .env.
-      WEBHOOK_SECRET: ${BUILDER_WEBHOOK_SECRET}
-
-      # Where the Astro project lives in the container
-      ASTRO_DIR: /work/site
-
-      # If true, `git pull --ff-only` runs against ASTRO_DIR before each build. Requires
-      # ASTRO_DIR to be inside a git checkout with .git present (mount the repo root, not
-      # just site/). Leave false for local dev, where ./site is your live working copy and
-      # you don't want the builder pulling over uncommitted changes.
-      GIT_AUTO_PULL: ${GIT_AUTO_PULL:-false}
-
-      # Optional: if you want to pass the Directus URL into build-time env (Astro can read it)
-      DIRECTUS_URL: ${DIRECTUS_PUBLIC_URL}
-
-      # Publish target
-      AWS_REGION: ${AWS_REGION}
-      AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID}
-      AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY}
-      AWS_S3_BUCKET: ${AWS_S3_BUCKET}
-
-      # Optional CloudFront invalidation:
-      CLOUDFRONT_DISTRIBUTION_ID: ${CLOUDFRONT_DISTRIBUTION_ID}
-
-      # Build behavior
-      # If true, invalidates /* after publishing (counts as 1 path)
-      INVALIDATE_ON_PUBLISH: ${INVALIDATE_ON_PUBLISH:-true}
-      # Debounce window in seconds; multiple CMS events within this window result in one build
-      DEBOUNCE_SECONDS: ${DEBOUNCE_SECONDS:-20}
-
-    volumes:
-      # Your Astro project source (mounted read-only for safety)
-      - ./site:/work/site:ro
     ports:
-      # Local-only webhook receiver; do NOT expose this publicly
       - "8099:8099"
-    restart: unless-stopped
-    networks:
-      - cms_net
+    environment:
+      ASSETS_URL: ${ASSETS_URL:-https://jasmeralia.com}
+      ASTRO_DIR: /work/repo/site
+      AWS_REGION: ${AWS_REGION:-us-west-2}
+      AWS_S3_BUCKET: ${AWS_S3_BUCKET}
+      BUILDER_ENV_FILE: /run/secrets/builder.env
+      CLOUDFRONT_DISTRIBUTION_ID: ${CLOUDFRONT_DISTRIBUTION_ID:-}
+      DEBOUNCE_SECONDS: ${DEBOUNCE_SECONDS:-300}
+      DIRECTUS_URL: ${BUILDER_DIRECTUS_URL:-http://cms-directus:8055}
+      GIT_AUTO_PULL: ${GIT_AUTO_PULL:-true}
+      INVALIDATE_ON_PUBLISH: ${INVALIDATE_ON_PUBLISH:-true}
+    volumes:
+      - ${DIRECTUS_REPO_ROOT:-.}:/work/repo:rw
+      - ${DIRECTUS_SECRETS_ROOT}/builder:/run/secrets:ro
 
 volumes:
   db_data:
-
-networks:
-  cms_net:
-    driver: bridge

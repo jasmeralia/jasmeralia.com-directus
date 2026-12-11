@@ -26,6 +26,8 @@ RUN npm install -g npm@11.8.0
 WORKDIR /srv
 
 COPY server.js /srv/server.js
+COPY env-file.js /srv/env-file.js
+COPY webhook-auth.js /srv/webhook-auth.js
 COPY run-build.sh /srv/run-build.sh
 COPY sync-dist.mjs /srv/sync-dist.mjs
 COPY parse-astro-build-log.mjs /srv/parse-astro-build-log.mjs

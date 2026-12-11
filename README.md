@@ -8,6 +8,16 @@
 - `CHANGELOG.md`: change log for Astro project changes
 - `mcp/plans/` and `mcp/reports/`: retained design notes and review artifacts
 
+## Secrets
+
+Compose configuration contains no credential values. Keep each service's secret
+files outside this checkout, under the host path configured by
+`DIRECTUS_SECRETS_ROOT`; see [the secret migration and rotation runbook](docs/secrets-rotation.md)
+for the directory layout, permissions, safe cutover steps, and validation. Never
+put credentials in Compose `environment:`, `.env`, or committed documentation.
+PostgreSQL remains published on LAN port `5432` for Databasus, Adminer, and
+agents/scripts that connect from the LAN.
+
 ## Notes
 - Directus is private (not exposed publicly).
 - Static site is built in the builder container and published to S3/CloudFront.
