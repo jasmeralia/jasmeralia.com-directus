@@ -173,11 +173,26 @@ export const bundleProgressSummary = (
   const upToDate = completed + waiting;
 
   if (active.length > 0 && waiting > 0) {
-    const label = `${upToDate} of ${members.length} included games up to date; ${active.length} in progress`;
+    const activeSummaries = active.map((member) => ({
+      member,
+      progress: sectionProgressSummary(member, { nested: true }),
+    }));
+    const activeDetails = activeSummaries
+      .filter(({ progress }) => progress !== null)
+      .map(({ member, progress }) => `${member.title}: ${progress!.label}`);
+    const label = `${upToDate} of ${members.length} included games up to date; ${active.length} in progress${activeDetails.length ? ` (${activeDetails.join("; ")})` : ""}`;
+    const knownPercents = members.map((member) => {
+      if (member.player_status === "completed" || member.player_status === "waiting_for_update") return 100;
+      if (member.player_status === "not_started" || member.player_status === "plan_to_play") return 0;
+      return sectionProgressSummary(member, { nested: true })?.percent ?? null;
+    });
+    const percent = knownPercents.every((value): value is number => value !== null)
+      ? Math.round(knownPercents.reduce((sum, value) => sum + value, 0) / members.length)
+      : Math.round((upToDate / members.length) * 100);
     return {
       label,
       title: label,
-      percent: Math.round((upToDate / members.length) * 100),
+      percent,
     };
   }
 

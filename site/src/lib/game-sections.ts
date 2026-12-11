@@ -186,10 +186,15 @@ export const sectionProgressSummary = (
     : directGameSections(entry.sections);
 
   if (entry.player_status === "waiting_for_update" && sections.length === 0) {
-    const nounPlural = pluralizeNoun(sectionNoun(entry.section_noun));
+    const noun = sectionNoun(entry.section_noun);
+    const nounPlural = pluralizeNoun(noun);
+    const current = entry.section_style === "nonlinear" ? null : entry.current_section;
+    const context = Number.isInteger(current)
+      ? `latest tracked section is ${noun} ${current}`
+      : `no ${nounPlural.toLowerCase()} are tracked`;
     return {
       label: "Available content: 100%",
-      title: `All currently available content played; no ${nounPlural.toLowerCase()} are tracked`,
+      title: `All currently available content played; ${context}`,
       percent: 100,
     };
   }

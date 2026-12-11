@@ -23,6 +23,7 @@ import {
   describeReviewEvent,
   isCreateRevision,
   partitionGameGenres,
+  bundleDelta,
 } from "./game-events";
 import {
   buildRowTimelinesByParent,
@@ -214,6 +215,44 @@ function knownPlayerStatuses(revisions: Revision[]): Map<number, { previous: unk
   return result;
 }
 
+function reconstructRevisionSnapshots(revisions: Revision[]): Revision[] {
+  const currentByRevision = new Map<number, Record<string, unknown>>();
+  const currentByItem = new Map<string, Record<string, unknown>>();
+  for (const revision of [...revisions].sort((left, right) => left.id - right.id)) {
+    const item = String(revision.item);
+    const previous = currentByItem.get(item) ?? {};
+    const delta = { ...(revision.delta ?? {}) };
+    // A malformed/incomplete row with no title snapshot and no prior title
+    // cannot safely become a visible game event from a title delta.
+    if (typeof previous.title !== "string" && typeof revision.data?.title !== "string") {
+      delete delta.title;
+    }
+    const current = {
+      ...previous,
+      ...(revision.data ?? {}),
+      ...delta,
+    };
+    currentByRevision.set(revision.id, current);
+    currentByItem.set(item, current);
+  }
+  return revisions.map((revision) => ({
+    ...revision,
+    data: currentByRevision.get(revision.id) ?? revision.data,
+  }));
+}
+
+function isSilentCurrentRenderNoOp(
+  delta: Record<string, unknown>,
+  previous: Record<string, unknown> | null,
+  current: Record<string, unknown> | null,
+  sections: GameSection[] | null,
+): boolean {
+  const fields = Object.keys(delta);
+  return fields.length > 0
+    && fields.every((field) => field === "current_render")
+    && !fmtDelta(delta, previous, current, sections).trim();
+}
+
 // ─── entry types ─────────────────────────────────────────────────────────────
 
 export type FeedEntry = {
@@ -235,6 +274,7 @@ export type SourceEntry = FeedEntry & {
   parentGameTitle?: string;
   subjectTitle?: string;
   subjectId?: string;
+  subjectSlug?: string;
   added?: boolean;
   currentCompleted?: boolean;
   completionSubject?: string;
@@ -253,9 +293,16 @@ function buildGameEntry(
   sections: GameSection[] | null,
   knownStatuses: { previous: unknown; current: unknown },
 ): Entry | null {
-  const data = rev.data;
+  const data = { ...(prevData ?? {}), ...(rev.data ?? {}), ...(rev.delta ?? {}) };
+  const knownTitle = rev.data?.title ?? prevData?.title ?? gameItem?.title;
+  if (typeof knownTitle !== "string" || !knownTitle) return null;
+  data.title = knownTitle;
   const date = requireDate(rev.activity?.timestamp, `game revision ${rev.id}`);
-  if (!data?.title) return null;
+  const previousSnapshot = prevData ? { ...prevData } : null;
+  if (knownStatuses.current !== undefined) data.player_status = knownStatuses.current;
+  if (previousSnapshot && knownStatuses.previous !== undefined) {
+    previousSnapshot.player_status = knownStatuses.previous;
+  }
 
   // Keep feed creation limited to explicit create revisions so old games are not re-announced.
   const isCreate = isCreateRevision(rev, false);
@@ -270,6 +317,7 @@ function buildGameEntry(
       parentGameTitle: String(data.title),
       subjectTitle: String(data.title),
       subjectId: `game:${rev.item}`,
+      subjectSlug: slug,
       added: true,
       widget: { tag: "added", subject: String(data.title) },
       link,
@@ -283,8 +331,8 @@ function buildGameEntry(
     };
   }
 
-  const synopsisChange = synopsisEvent(rev, prevData);
-  const descParts = [fmtDelta(feedDelta(rev.delta), prevData, data, sections)];
+  const synopsisChange = synopsisEvent(rev, previousSnapshot);
+  const descParts = [fmtDelta(feedDelta(rev.delta), previousSnapshot, data, sections)];
   if (synopsisChange) descParts.push(`**Synopsis**: ${synopsisChange === "added" ? "Added" : "Updated"}`);
   const desc = descParts.filter(Boolean).join("\n");
   if (!desc.trim()) return null; // only skipped fields changed (e.g. just date_updated)
@@ -298,6 +346,7 @@ function buildGameEntry(
     parentGameTitle: String(data.title),
     subjectTitle: String(data.title),
     subjectId: `game:${rev.item}`,
+    subjectSlug: slug,
     widget: { tag: synopsisWidgetTag ?? "updated", subject: String(data.title) },
     link,
     description: desc,
@@ -482,6 +531,7 @@ function buildGameLinkEntry(
     widget: { tag: "updated", subject: String(gameItem.title) },
     subjectTitle: String(gameItem.title),
     subjectId: `game:${gameItem.id}`,
+    subjectSlug: String(gameItem.slug),
     link,
     description: event.body,
     pubDate: date,
@@ -489,7 +539,9 @@ function buildGameLinkEntry(
     guid: rssGuid("game", slug, `link_${act.action}_${kind}_${act.id}`, date, `games_link activity ${act.id}`),
     nsfw: isGameNsfw(gameItem),
     completed: false,
-    revisionOrder: revision?.id ?? act.id,
+    // Revision IDs and activity IDs are independent sequences. If no matching
+    // revision exists, let the GUID provide the deterministic tie-break.
+    revisionOrder: revision?.id,
   };
 }
 
@@ -505,9 +557,24 @@ function mergeGameSession(session: Entry[]): Entry {
   const mixedSubjects = subjects.size > 1;
   const gameTitle = mixedSubjects ? parentGameTitle : last.gameTitle ?? parentGameTitle;
   const title = addedEntry ? `Game Added: ${addedEntry.gameTitle ?? gameTitle}` : `Game Updated: ${gameTitle}`;
+  const subjectNameIds = new Map<string, Set<string>>();
+  for (const entry of session) {
+    const kind = entry.subjectId?.startsWith("member:") ? "included game" : "parent game";
+    const key = `${kind}:${entry.subjectTitle ?? entry.gameTitle ?? gameTitle}`;
+    const ids = subjectNameIds.get(key) ?? new Set<string>();
+    if (entry.subjectId) ids.add(entry.subjectId);
+    subjectNameIds.set(key, ids);
+  }
+  const subjectLabel = (entry: Entry): string => {
+    const kind = entry.subjectId?.startsWith("member:") ? "Included game" : "Parent game";
+    const name = entry.subjectTitle ?? entry.gameTitle ?? gameTitle;
+    const key = `${kind.toLowerCase()}:${name}`;
+    const suffix = (subjectNameIds.get(key)?.size ?? 0) > 1 ? entry.subjectSlug : undefined;
+    return `${kind}: ${name}${suffix ? ` (${suffix})` : ""}`;
+  };
   const description = session
     .map((entry) => mixedSubjects
-      ? `**${entry.subjectTitle ?? entry.gameTitle ?? gameTitle}${entry.subjectId ? ` (${entry.subjectId.startsWith("member:") ? `included game ${entry.subjectId.slice(7)}` : `game ${entry.subjectId.slice(5)}`})` : ""}**: ${entry.description}`
+      ? `**${subjectLabel(entry)}**: ${entry.description}`
       : entry.description)
     .filter((text) => text.trim().length > 0)
     .join("\n\n");
@@ -534,7 +601,7 @@ function mergeGameSession(session: Entry[]): Entry {
     added: Boolean(addedEntry),
     ...(widgetEntry?.widget
       ? { widget: {
-        tag: addedWidgetEntry ? "added" : synopsisWidgetEntry?.widget?.tag ?? "updated",
+        tag: addedEntry ? "added" : synopsisWidgetEntry?.widget?.tag ?? "updated",
         subject: mixedSubjects
           ? parentGameTitle
           : addedWidgetEntry?.widget?.subject ?? widgetEntry.widget.subject,
@@ -545,6 +612,7 @@ function mergeGameSession(session: Entry[]): Entry {
     pubDate: last.pubDate,
     imageUrl,
     guid: rssGuid("game", slug, `consolidated_${anchorMs}`, last.pubDate, "consolidated session"),
+    revisionOrder: Math.max(...session.map((entry) => entry.revisionOrder ?? Number.MIN_SAFE_INTEGER)),
     nsfw: session.some((entry) => entry.nsfw),
     // Track each direct game/member independently. A later edit to another
     // subject cannot erase a completion, while a revert for that subject can.
@@ -607,9 +675,20 @@ function buildBundleMemberEntry(
   if (!gameItem) return null;
   // Live member data supplies stable display metadata (title/parent), while
   // event values and progress must come from the revision's point-in-time snapshot.
-  const displayData = memberItem ?? rev.data ?? {};
+  const previousSnapshot = previousData ? { ...previousData } : null;
+  if (previousSnapshot && knownStatuses.previous !== undefined) {
+    previousSnapshot.player_status = knownStatuses.previous;
+  }
+  const data = {
+    ...(previousSnapshot ?? {}),
+    ...(rev.data ?? {}),
+    ...(rev.delta ?? {}),
+  };
+  if (knownStatuses.current !== undefined) data.player_status = knownStatuses.current;
+  const normalizedRevision = { ...rev, data };
+  const displayData = memberItem ?? data;
   const memberId = Number(rev.item);
-  const title = String(displayData.title ?? rev.data?.title ?? "Untitled");
+  const title = String(displayData.title ?? data.title ?? "Untitled");
   const date = requireDate(
     rev.activity?.timestamp,
     `game_bundle_members revision ${rev.id}`,
@@ -630,8 +709,8 @@ function buildBundleMemberEntry(
       : `member_updated_${memberId}_${rev.id}`;
   const actionLabel = isCreate ? "Added" : isDelete ? "Removed" : "Updated";
   const event = describeMemberEvent({
-    revision: rev,
-    previousData,
+    revision: normalizedRevision,
+    previousData: previousSnapshot,
     sections,
     isCreate,
     isDelete,
@@ -643,6 +722,7 @@ function buildBundleMemberEntry(
     parentGameTitle: String(gameItem.title),
     subjectTitle: title,
     subjectId: `member:${memberId}`,
+    subjectSlug: typeof displayData.slug === "string" ? displayData.slug : undefined,
     widget: {
       tag: isCreate ? "added" : "updated",
       subject: `${gameItem.title}: ${title}`,
@@ -701,23 +781,25 @@ export async function buildSourceEntries(): Promise<SourceEntry[]> {
     fetchCreateActivity("games_genres", LIMIT_GENRES),
     fetchAllGameGenreLinks(),
   ]);
+  const gameRevisions = reconstructRevisionSnapshots(allGameRevs);
+  const memberRevisions = reconstructRevisionSnapshots(allBundleMemberRevs);
   // Keep the existing 100-revision window unchanged for ordinary game events,
   // while allowing a separate recent window for Steam synopsis announcements.
   // This preserves already-published legacy GUIDs during bulk synopsis writes.
   // Keep allGameRevs intact for previous-value lookup, including skipped snapshots.
-  const synopsisRevs = allGameRevs.filter((revision) =>
+  const synopsisRevs = gameRevisions.filter((revision) =>
     "synopsis" in (revision.delta ?? {}) && revision.data?.synopsis_source === "steam",
   ).slice(0, LIMIT_FEED_ENTRIES);
-  const standardGameRevs = allGameRevs.filter((revision) => {
+  const standardGameRevs = gameRevisions.filter((revision) => {
     const delta = revision.delta ?? {};
     const synopsisOnly = ("synopsis" in delta || "synopsis_source" in delta)
       && Object.keys(feedDelta(delta)).length === 0;
     return isCreateRevision(revision, false) || !synopsisOnly;
   });
-  const includedRevisionIds = new Set(standardGameRevs.map(({ id }) => id));
-  let gameRevs = [...standardGameRevs, ...synopsisRevs.filter(({ id }) => !includedRevisionIds.has(id))]
+  const allStandardRevisionIds = new Set(standardGameRevs.map(({ id }) => id));
+  let gameRevs = [...standardGameRevs, ...synopsisRevs.filter(({ id }) => !allStandardRevisionIds.has(id))]
     .sort((left, right) => right.id - left.id);
-  const bundleMemberRevs = allBundleMemberRevs;
+  const bundleMemberRevs = memberRevisions;
 
   // Revisions may carry parent relations; use those where present to seed the
   // batch lookups, then fill gaps from live section rows after fetching them.
@@ -756,8 +838,8 @@ export async function buildSourceEntries(): Promise<SourceEntry[]> {
   const genrePartitionForGame = (gameId: number) => {
     const cached = genrePartitions.get(gameId);
     if (cached) return cached;
-    const gameRevisions = allGameRevs.filter((revision) => Number(revision.item) === gameId);
-    const firstRevision = gameRevisions.reduce<Revision | null>(
+    const itemRevisions = gameRevisions.filter((revision) => Number(revision.item) === gameId);
+    const firstRevision = itemRevisions.reduce<Revision | null>(
       (smallest, revision) => !smallest || revision.id < smallest.id ? revision : smallest,
       null,
     );
@@ -890,16 +972,16 @@ export async function buildSourceEntries(): Promise<SourceEntry[]> {
     (revision) => revision.activity?.action === "update",
   );
   const newGameIds     = createGameRevs.map((r) => Number(r.item));
-  const gamePrevMap = previousRevisionDataMap(allGameRevs, updateGameRevs);
-  const gameStatusMap = knownPlayerStatuses(allGameRevs);
+  const gamePrevMap = previousRevisionDataMap(gameRevisions, updateGameRevs);
+  const gameStatusMap = knownPlayerStatuses(gameRevisions);
   const newGameGenreMap: Record<number, string[]> = Object.fromEntries(
     newGameIds.map((id) => [id, genrePartitionForGame(id).initial]),
   );
   const bundleMemberPrevMap = previousRevisionDataMap(
-    allBundleMemberRevs,
+    memberRevisions,
     updateBundleMemberRevs,
   );
-  const bundleMemberStatusMap = knownPlayerStatuses(allBundleMemberRevs);
+  const bundleMemberStatusMap = knownPlayerStatuses(memberRevisions);
   // Previous review snapshots come from the fetched window, so the oldest
   // review revision in it has none and shows only the new value.
   const reviewPrevMap = previousRevisionDataMap(reviewRevs, reviewRevs);
@@ -929,46 +1011,32 @@ export async function buildSourceEntries(): Promise<SourceEntry[]> {
   }
 
   // Exclude silent current_render-only no-ops from the ordinary game-event
-  // window, while retaining them in allGameRevs for snapshot lookup. Keep the
-  // legacy allowance behavior for other skipped metadata revisions.
+  // window, while retaining them for snapshot lookup. This pass only formats
+  // progress deltas, so out-of-window revisions need no activity timestamp.
   const standardWindowCandidates = standardGameRevs.filter((revision) => {
     const gameId = Number(revision.item);
-    const entry = buildGameEntry(
-      revision,
+    const renderDelta = feedDelta(revision.delta);
+    return !isSilentCurrentRenderNoOp(
+      renderDelta,
       gamePrevMap[revision.id] ?? null,
-      newGameGenreMap[gameId] ?? [],
-      gameMap[gameId] ?? null,
+      revision.data ?? null,
       directGameSections(gameSectionsMap[gameId]),
-      gameStatusMap.get(revision.id) ?? { previous: undefined, current: undefined },
     );
-    const visibleDeltaFields = Object.keys(feedDelta(revision.delta));
-    const renderOnlyNoOp = !entry
-      && visibleDeltaFields.length > 0
-      && visibleDeltaFields.every((field) => field === "current_render");
-    return !renderOnlyNoOp;
   }).sort((left, right) => right.id - left.id).slice(0, LIMIT_GAMES);
-  gameRevs = [...standardWindowCandidates, ...synopsisRevs.filter(({ id }) => !includedRevisionIds.has(id))]
+  const selectedStandardIds = new Set(standardWindowCandidates.map(({ id }) => id));
+  gameRevs = [...standardWindowCandidates, ...synopsisRevs.filter(({ id }) => !selectedStandardIds.has(id))]
     .sort((left, right) => right.id - left.id);
 
   // Apply the same exception to included games: silent render-only writes stay
   // available for snapshot lookup without displacing visible member events.
   const bundleMemberWindowCandidates = bundleMemberRevs.filter((revision) => {
-    const liveItem = bundleMemberItemMap[Number(revision.item)] ?? null;
-    const gameId = relationId(liveItem?.games_id ?? revision.data?.games_id);
-    const gameItem = gameId ? gameMap[gameId] ?? null : null;
-    const entry = buildBundleMemberEntry(
-      revision,
-      bundleMemberPrevMap[revision.id] ?? null,
-      liveItem,
-      gameItem,
+    const memberDelta = bundleDelta(revision.delta ?? null);
+    return !isSilentCurrentRenderNoOp(
+      memberDelta,
+      bundleDelta(bundleMemberPrevMap[revision.id] ?? null),
+      revision.data ?? null,
       bundleMemberSectionsMap[Number(revision.item)] ?? null,
-      bundleMemberStatusMap.get(revision.id) ?? { previous: undefined, current: undefined },
     );
-    const visibleDeltaFields = Object.keys(feedDelta(revision.delta));
-    const renderOnlyNoOp = !entry
-      && visibleDeltaFields.length > 0
-      && visibleDeltaFields.every((field) => field === "current_render");
-    return !renderOnlyNoOp;
   }).sort((left, right) => right.id - left.id).slice(0, LIMIT_BUNDLE_MEMBERS);
 
   // 5. Build all feed entries
@@ -1032,6 +1100,7 @@ export async function buildSourceEntries(): Promise<SourceEntry[]> {
       parentGameTitle: String(gameItem.title ?? "Untitled"),
       subjectTitle: title,
       subjectId: `${run.parent.kind === "game" ? "game" : "member"}:${run.parent.id}`,
+      subjectSlug: String(metaRecord.slug ?? gameItem.slug),
       widget: { tag: "updated", subject: title },
       link: `${siteBase}/games/${slug}/index.html`,
       description: described.event.body,
@@ -1089,6 +1158,7 @@ export async function buildSourceEntries(): Promise<SourceEntry[]> {
       parentGameTitle: String(gameItem.title ?? "Untitled"),
       subjectTitle: String(gameItem.title ?? "Untitled"),
       subjectId: `game:${gameId}`,
+      subjectSlug: String(gameItem.slug),
       link: `${siteBase}/games/${slug}/index.html`,
       description: event.body,
       pubDate: date,
@@ -1116,6 +1186,7 @@ export async function buildSourceEntries(): Promise<SourceEntry[]> {
       parentGameTitle: String(gameItem.title ?? "Untitled"),
       subjectTitle: String(gameItem.title ?? "Untitled"),
       subjectId: `game:${gameId}`,
+      subjectSlug: String(gameItem.slug),
       link: `${siteBase}/games/${slug}/index.html`,
       description: described.event.body,
       pubDate: date,
@@ -1146,6 +1217,7 @@ export async function buildSourceEntries(): Promise<SourceEntry[]> {
       parentGameTitle: String(gameItem.title),
       subjectTitle: String(gameItem.title),
       subjectId: `game:${gameItem.id}`,
+      subjectSlug: String(gameItem.slug),
       widget: { tag: "updated", subject: String(gameItem.title) },
       link: `${siteBase}/games/${slug}/index.html`,
       description: event.body,
@@ -1154,7 +1226,6 @@ export async function buildSourceEntries(): Promise<SourceEntry[]> {
       guid: rssGuid("game", slug, `genre_added_${activity.id}`, date, `games_genres activity ${activity.id}`),
       nsfw: isGameNsfw(gameItem),
       completed: false,
-      revisionOrder: activity.id,
     });
   }
 
@@ -1174,7 +1245,9 @@ export async function buildSourceEntries(): Promise<SourceEntry[]> {
 
   // 6. Consolidate bursts of same-game activity, sort, dedupe guids, limit
   const consolidated = consolidateGameEntries(entries);
-  consolidated.sort((a, b) => b.pubDate.getTime() - a.pubDate.getTime());
+  consolidated.sort((a, b) => b.pubDate.getTime() - a.pubDate.getTime()
+    || (b.revisionOrder ?? Number.MIN_SAFE_INTEGER) - (a.revisionOrder ?? Number.MIN_SAFE_INTEGER)
+    || a.guid.localeCompare(b.guid));
   const seen  = new Set<string>();
   const top   = consolidated.filter((e) => {
     if (seen.has(e.guid)) return false;

@@ -436,7 +436,7 @@ describe("changelog value formatting", () => {
       { current_section: null, player_status: "in_progress", section_style: "linear", section_noun: "Chapter" },
       { current_section: null, player_status: "waiting_for_update", section_style: "linear", section_noun: "Chapter" },
       [],
-    )).toBe("**Play Status**: In Progress → Waiting for Update\n**Available Content**: 100% (no section rows are tracked)");
+    )).toBe("**Play Status**: In Progress → Waiting for Update\n**Available Content**: 100% (no chapters are tracked)");
   });
 
   it("adds available-content context when current_section is unchanged on a nonlinear waiting transition", () => {
@@ -454,7 +454,7 @@ describe("changelog value formatting", () => {
       { player_status: "in_progress" },
       { player_status: "waiting_for_update", current_section: 2, section_noun: "Chapter" },
       [],
-    )).toBe("**Play Status**: In Progress → Waiting for Update\n**Available Content**: 100% (no section rows are tracked)");
+    )).toBe("**Play Status**: In Progress → Waiting for Update\n**Available Content**: 100% (latest tracked section: Chapter 2)");
   });
 
   it("keeps moves between not_started and plan_to_play out of the change feed", () => {

@@ -144,7 +144,7 @@ describe("buildFeedEntries", () => {
     }));
     const entry = (await buildFeedEntries())[0];
     expect(entry.description).toContain("**Play Status**: Waiting for Update");
-    expect(entry.description).toContain("**Available Content**: 100% (no section rows are tracked)");
+    expect(entry.description).toContain("**Available Content**: 100% (no chapters are tracked)");
   });
 
   it("announces a synopsis-only Steam backfill without exposing its text", async () => {
@@ -198,6 +198,51 @@ describe("buildFeedEntries", () => {
     expect(entries).toHaveLength(50);
     expect(entries.every((entry) => entry.description === "**Synopsis**: Added")).toBe(true);
     expect(JSON.stringify(entries)).not.toContain("private synopsis");
+  });
+
+  it("keeps a mixed Steam synopsis update when it falls outside the ordinary revision cap", async () => {
+    const game = { id: 88, title: "Cap Game", slug: "cap-game" };
+    const ordinary = Array.from({ length: 101 }, (_, index) => ({
+      id: 102 - index,
+      item: "88",
+      collection: "games",
+      data: { ...game, release_year: 2000 + index },
+      delta: { release_year: 2000 + index },
+      activity: { action: "update", timestamp: `2026-10-${String(1 + Math.floor(index / 24)).padStart(2, "0")}T${String(index % 24).padStart(2, "0")}:00:00Z` },
+    }));
+    const mixedSynopsis = {
+      id: 1,
+      item: "88",
+      collection: "games",
+      data: { ...game, synopsis: "New synopsis", synopsis_source: "steam", release_year: 2025 },
+      delta: { synopsis: "New synopsis", synopsis_source: "steam", release_year: 2025 },
+      activity: { action: "update", timestamp: "2026-12-10T12:00:00Z" },
+    };
+    mockDirectusFetch(feedRoutes({ games: [game], gameRevisions: [mixedSynopsis, ...ordinary] }));
+
+    const entries = await buildFeedEntries();
+    expect(entries.some((entry) => entry.description.includes("**Synopsis**: Added"))).toBe(true);
+  });
+
+  it("does not require timestamps from revisions outside the ordinary event window", async () => {
+    const game = { id: 89, title: "Timestamp Game", slug: "timestamp-game" };
+    const recent = Array.from({ length: 100 }, (_, index) => ({
+      id: 101 - index,
+      item: "89",
+      collection: "games",
+      data: { ...game, release_year: 1900 + index },
+      delta: { release_year: 1900 + index },
+      activity: { action: "update", timestamp: `2026-10-${String(1 + Math.floor(index / 24)).padStart(2, "0")}T${String(index % 24).padStart(2, "0")}:00:00Z` },
+    }));
+    mockDirectusFetch(feedRoutes({
+      games: [game],
+      gameRevisions: [
+        ...recent,
+        { id: 1, item: "89", collection: "games", data: { ...game, release_year: 1899 }, delta: { release_year: 1899 }, activity: { action: "update" } },
+      ],
+    }));
+
+    await expect(buildFeedEntries()).resolves.toBeDefined();
   });
 
   it("keeps a status event when the same edit also changes the synopsis", async () => {
@@ -1086,15 +1131,56 @@ describe("buildFeedEntries", () => {
       const entries = await buildFeedEntries();
       expect(entries).toHaveLength(1);
       expect(entries[0].title).toBe("Game Updated: Part One");
-      expect(entries[0].description).toContain("**Part One (game 30)**: **Play Status**: In Progress → On Hold");
-      expect(entries[0].description).toContain("**Part One (included game 101)**: **Play Status**: In Progress → Completed");
-      expect(entries[0].description).toContain("**Part Two (included game 102)**: **Play Status**: On Hold → In Progress");
-      expect(entries[0].description).toContain("Part One (included game 101)");
-      expect(entries[0].description).toContain("Part One (game 30)");
+      expect(entries[0].description).toContain("**Parent game: Part One**: **Play Status**: In Progress → On Hold");
+      expect(entries[0].description).toContain("**Included game: Part One**: **Play Status**: In Progress → Completed");
+      expect(entries[0].description).toContain("**Included game: Part Two**: **Play Status**: On Hold → In Progress");
+      expect(entries[0].description).toContain("Included game: Part One");
+      expect(entries[0].description).toContain("Parent game: Part One");
       expect(entries[0].completed).toBe(true);
       const sourceEntries = await buildSourceEntries();
       expect(sourceEntries.find((entry) => entry.guid.includes("consolidated_"))?.widget?.subject)
         .toBe("Part One");
+    });
+
+    it("keeps the Recent Updates tag and subject aligned with a parent update plus member creation", async () => {
+      const parent = { ...game, title: "Parent Bundle", player_status: "in_progress" };
+      const member = { id: 110, games_id: 30, slug: "first-campaign", title: "First Campaign", player_status: "not_started" };
+      mockDirectusFetch(feedRoutes({
+        games: [parent],
+        bundleMembers: [member],
+        gameRevisions: [{
+          id: 502, item: "30", collection: "games", data: { ...parent, release_year: 2026 },
+          delta: { release_year: 2026 }, activity: { action: "update", timestamp: "2026-09-16T06:10:00Z" },
+        }],
+        bundleMemberRevisions: [{
+          id: 501, item: "110", collection: "game_bundle_members", data: member, delta: null,
+          activity: { action: "create", timestamp: "2026-09-16T06:05:00Z" },
+        }],
+      }));
+      const entries = await buildSourceEntries();
+      expect(entries).toHaveLength(1);
+      expect(entries[0].title).toBe("Game Updated: Parent Bundle");
+      expect(entries[0].widget).toEqual({ tag: "updated", subject: "Parent Bundle" });
+      expect(entries[0].description).toContain("Included game: First Campaign");
+    });
+
+    it("uses member slugs to disambiguate same-title included games", async () => {
+      const sameTitle = (id: number, slug: string) => ({
+        id, games_id: 30, slug, title: "Episode Collection", player_status: "in_progress",
+      });
+      mockDirectusFetch(feedRoutes({
+        games: [game],
+        bundleMembers: [sameTitle(111, "episode-one"), sameTitle(112, "episode-two")],
+        bundleMemberRevisions: [
+          { id: 512, item: "112", collection: "game_bundle_members", data: sameTitle(112, "episode-two"), delta: { player_status: "on_hold" }, activity: { action: "update", timestamp: "2026-09-16T06:10:00Z" } },
+          { id: 511, item: "111", collection: "game_bundle_members", data: sameTitle(111, "episode-one"), delta: { player_status: "on_hold" }, activity: { action: "update", timestamp: "2026-09-16T06:05:00Z" } },
+        ],
+      }));
+      const entries = await buildFeedEntries();
+      expect(entries).toHaveLength(1);
+      expect(entries[0].description).toContain("Included game: Episode Collection (episode-one)");
+      expect(entries[0].description).toContain("Included game: Episode Collection (episode-two)");
+      expect(entries[0].description).not.toContain("(included game 111)");
     });
 
     it("orders tied revision timestamps by revision ID before consolidating status changes", async () => {
@@ -1131,6 +1217,22 @@ describe("buildFeedEntries", () => {
       expect(body.indexOf("Not Started → In Progress")).toBeLessThan(body.indexOf("In Progress → Completed"));
     });
 
+    it("orders separate game entries with tied timestamps by revision ID", async () => {
+      const second = { id: 31, title: "Second Game", slug: "second-game" };
+      mockDirectusFetch(feedRoutes({
+        games: [game, second],
+        gameRevisions: [
+          { id: 10, item: "31", collection: "games", data: { ...second, player_status: "on_hold" }, delta: { player_status: "on_hold" }, activity: { action: "update", timestamp: "2026-09-16T06:00:00Z" } },
+          { id: 9, item: "30", collection: "games", data: { ...game, player_status: "on_hold" }, delta: { player_status: "on_hold" }, activity: { action: "update", timestamp: "2026-09-16T06:00:00Z" } },
+        ],
+      }));
+      const entries = await buildFeedEntries();
+      expect(entries.map(({ title }) => title)).toEqual([
+        "Game Updated: Second Game",
+        "Game Updated: Saints & Sinners",
+      ]);
+    });
+
     it("keeps visible status events when newer render revisions round to no progress change", async () => {
       const revisions = [
         { id: 301, item: "30", collection: "games", data: { ...game, player_status: "in_progress", current_section: 1, current_render: 101 }, delta: { current_render: 101 }, activity: { action: "update", timestamp: "2026-09-16T06:03:00Z" } },
@@ -1145,6 +1247,34 @@ describe("buildFeedEntries", () => {
         { id: 301, games_id: 30, number: 1, title: "Chapter 1", render_count: 1000 },
       ] }));
 
+      const entries = await buildFeedEntries();
+      expect(entries).toHaveLength(1);
+      expect(entries[0].description).toContain("On Hold → In Progress");
+    });
+
+    it("keeps a member status event ahead of silent render revisions that also include games_id", async () => {
+      const member = { id: 104, games_id: 30, title: "Bundle Story", player_status: "in_progress", current_section: 1, current_render: 0 };
+      const renderRevisions = Array.from({ length: 201 }, (_, index) => {
+        const render = (index % 10) + 1;
+        return {
+          id: 401 - index,
+          item: "104",
+          collection: "game_bundle_members",
+          data: { ...member, current_render: render },
+          delta: { games_id: 30, current_render: render },
+          activity: { action: "update", timestamp: "2026-09-16T06:03:00Z" },
+        };
+      });
+      mockDirectusFetch(feedRoutes({
+        games: [game],
+        bundleMembers: [member],
+        bundleMemberRevisions: [
+          ...renderRevisions,
+          { id: 200, item: "104", collection: "game_bundle_members", data: { ...member, player_status: "in_progress" }, delta: { player_status: "in_progress" }, activity: { action: "update", timestamp: "2026-09-16T06:02:00Z" } },
+          { id: 199, item: "104", collection: "game_bundle_members", data: { ...member, player_status: "on_hold" }, delta: { player_status: "on_hold" }, activity: { action: "update", timestamp: "2026-09-16T06:01:00Z" } },
+        ],
+        sectionRows: [{ id: 501, bundle_member_id: 104, number: 1, title: "Episode 1", render_count: 100000 }],
+      }));
       const entries = await buildFeedEntries();
       expect(entries).toHaveLength(1);
       expect(entries[0].description).toContain("On Hold → In Progress");
@@ -1166,6 +1296,54 @@ describe("buildFeedEntries", () => {
       const entries = await buildFeedEntries();
       expect(entries).toHaveLength(1);
       expect(entries[0].completed).toBe(true);
+    });
+
+    it("uses reconstructed status to remove a bundle member completion after a sparse revert", async () => {
+      const member = { id: 105, games_id: 30, title: "Reverted Story" };
+      mockDirectusFetch(feedRoutes({
+        games: [game],
+        bundleMembers: [{ ...member, player_status: "in_progress" }],
+        bundleMemberRevisions: [
+          { id: 123, item: "105", collection: "game_bundle_members", data: {}, delta: { player_status: "in_progress" }, activity: { action: "update", timestamp: "2026-09-16T07:10:00Z" } },
+          { id: 122, item: "105", collection: "game_bundle_members", data: { ...member, player_status: "completed" }, delta: { player_status: "completed" }, activity: { action: "update", timestamp: "2026-09-16T07:05:00Z" } },
+          { id: 121, item: "105", collection: "game_bundle_members", data: { ...member, player_status: "in_progress" }, delta: { player_status: "in_progress" }, activity: { action: "update", timestamp: "2026-09-16T07:00:00Z" } },
+        ],
+      }));
+      const entries = await buildFeedEntries();
+      expect(entries).toHaveLength(1);
+      expect(entries[0].completed).toBe(false);
+      expect(entries[0].description).toContain("Completed → In Progress");
+    });
+
+    it("keeps sparse game revisions from undoing a status revert in the completed feed", async () => {
+      mockDirectusFetch(feedRoutes({
+        games: [game],
+        gameRevisions: [
+          { id: 73, item: "30", collection: "games", data: {}, delta: { player_status: "in_progress" }, activity: { action: "update", timestamp: "2026-09-16T07:10:00Z" } },
+          { id: 72, item: "30", collection: "games", data: { title: game.title, slug: game.slug, player_status: "completed" }, delta: { player_status: "completed" }, activity: { action: "update", timestamp: "2026-09-16T07:05:00Z" } },
+          { id: 71, item: "30", collection: "games", data: { title: game.title, slug: game.slug, player_status: "in_progress" }, delta: { player_status: "in_progress" }, activity: { action: "update", timestamp: "2026-09-16T07:00:00Z" } },
+        ],
+      }));
+      const entries = await buildFeedEntries();
+      expect(entries).toHaveLength(1);
+      expect(entries[0].completed).toBe(false);
+      expect(entries[0].description).toContain("Completed → In Progress");
+    });
+
+    it("retains Waiting for Update when a render-only revision omits unchanged status", async () => {
+      mockDirectusFetch(feedRoutes({
+        games: [game],
+        gameRevisions: [
+          { id: 83, item: "30", collection: "games", data: { current_render: 25 }, delta: { current_render: 25 }, activity: { action: "update", timestamp: "2026-09-16T07:10:00Z" } },
+          { id: 82, item: "30", collection: "games", data: { title: game.title, slug: game.slug, player_status: "waiting_for_update", current_section: 1 }, delta: { player_status: "waiting_for_update" }, activity: { action: "update", timestamp: "2026-09-16T07:05:00Z" } },
+          { id: 81, item: "30", collection: "games", data: { title: game.title, slug: game.slug, player_status: "in_progress", current_section: 1, current_render: 0 }, delta: { player_status: "in_progress" }, activity: { action: "update", timestamp: "2026-09-16T07:00:00Z" } },
+        ],
+        sectionRows: [{ id: 301, games_id: 30, number: 1, title: "Opening", render_count: 100 }],
+      }));
+      const entries = await buildFeedEntries();
+      expect(entries).toHaveLength(1);
+      expect(entries[0].description).toContain("Available Content**: 100%");
+      expect(entries[0].description).not.toContain("25%");
     });
   });
 });

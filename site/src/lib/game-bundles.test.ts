@@ -268,13 +268,22 @@ describe("bundleProgressSummary", () => {
       percent: 100,
     });
     expect(bundleProgressSummary({ bundle_members: [
-      member(1, { player_status: "in_progress" }),
+      member(1, {
+        player_status: "in_progress",
+        current_section: 1,
+        section_noun: "Episode",
+        current_render: 50,
+        sections: [
+          { number: 1, title: "Episode 1", render_count: 100 },
+          { number: 2, title: "Episode 2", render_count: 100 },
+        ],
+      }),
       member(2, { player_status: "waiting_for_update" }),
       member(3, { player_status: "completed" }),
     ] })).toEqual({
-      label: "2 of 3 included games up to date; 1 in progress",
-      title: "2 of 3 included games up to date; 1 in progress",
-      percent: 67,
+      label: "2 of 3 included games up to date; 1 in progress (Member 1: Episode 1: 1/2 Episodes (25%))",
+      title: "2 of 3 included games up to date; 1 in progress (Member 1: Episode 1: 1/2 Episodes (25%))",
+      percent: 75,
     });
     expect(bundleProgressSummary({ bundle_members: [
       member(1, { player_status: "completed" }),
@@ -340,6 +349,25 @@ describe("bundleProgressSummary", () => {
       title: "Untracked Waiting Story: All currently available content played; no chapters are tracked",
       percent: 100,
     });
+  });
+
+  it("includes tracked active-member progress when another member is waiting", () => {
+    const summary = bundleProgressSummary({ bundle_members: [
+      member(1, {
+        title: "Active Story",
+        player_status: "in_progress",
+        section_noun: "Episode",
+        current_section: 1,
+        current_render: 0,
+        sections: [
+          { number: 1, title: "Episode 1", render_count: 100 },
+          { number: 2, title: "Episode 2", render_count: 100 },
+        ],
+      }),
+      member(2, { player_status: "waiting_for_update" }),
+    ] });
+    expect(summary?.label).toContain("Active Story: Episode 1: 1/2 Episodes (0%)");
+    expect(summary?.percent).toBe(50);
   });
 });
 

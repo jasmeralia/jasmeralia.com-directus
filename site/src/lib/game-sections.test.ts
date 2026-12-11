@@ -360,7 +360,7 @@ describe("sectionProgressSummary", () => {
       sections: [],
     })).toEqual({
       label: "Available content: 100%",
-      title: "All currently available content played; no chapters are tracked",
+      title: "All currently available content played; latest tracked section is Chapter 2",
       percent: 100,
     });
     expect(sectionProgressSummary({

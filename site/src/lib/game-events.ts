@@ -164,7 +164,7 @@ export function describeReviewEvent(input: {
   return { type: "review_updated", title: "Review Updated", subject, body };
 }
 
-const bundleDelta = (record: Record<string, unknown> | null): Record<string, unknown> => {
+export const bundleDelta = (record: Record<string, unknown> | null): Record<string, unknown> => {
   if (!record) return {};
   const fields = [
     "title",

@@ -1,5 +1,9 @@
 # Changelog
 
+## [1.0.322] - 2026-12-10
+- Feeds: reconstruct sparse revision snapshots, preserve visible events across revision caps, and order tied feed entries consistently.
+- Progress: preserve the latest tracked section for Waiting for Update without section rows and include active member progress in mixed bundle summaries.
+
 ## [1.0.321] - 2026-12-10
 - Feeds: preserve subject identity and known status across sparse revisions, keep silent render writes outside visible event caps, and order linked events consistently.
 - Progress: use configured section nouns for Waiting for Update context when section rows are absent.

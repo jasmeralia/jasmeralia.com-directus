@@ -125,9 +125,11 @@ const waitingStatusContext = (
   const noun = sectionNoun(record?.section_noun as string | null | undefined);
   const nounPlural = pluralizeNoun(noun);
   if (!sections?.length) {
-    return record?.section_style === "nonlinear"
-      ? `no ${nounPlural.toLowerCase()} are tracked`
-      : "no section rows are tracked";
+    const current = record?.section_style === "nonlinear" ? null : record?.current_section;
+    if (Number.isInteger(current)) {
+      return `latest tracked section: ${noun} ${current}`;
+    }
+    return `no ${nounPlural.toLowerCase()} are tracked`;
   }
   if (record?.section_style === "nonlinear") {
     const completed = (sections ?? []).filter((section) => section.completed).length;
