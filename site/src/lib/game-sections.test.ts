@@ -123,8 +123,8 @@ describe("sectionProgressPercent", () => {
     expect(sectionProgressPercent(2, 10, "on_hold")).toBe(15);
   });
 
-  it("uses the upper boundary for other active statuses", () => {
-    expect(sectionProgressPercent(2, 10, "waiting_for_update")).toBe(20);
+  it("treats waiting for update as complete and uses the upper boundary for unknown statuses", () => {
+    expect(sectionProgressPercent(2, 10, "waiting_for_update")).toBe(100);
     expect(sectionProgressPercent(2, 10, null)).toBe(20);
   });
 
@@ -143,7 +143,7 @@ describe("sectionProgressPercent", () => {
     expect(sectionProgressPercent(2, 10, "in_progress", true)).toBe(20);
     expect(sectionProgressPercent(2, 10, "on_hold", true)).toBe(20);
     expect(sectionProgressPercent(2, 10, "in_progress", false)).toBe(15);
-    expect(sectionProgressPercent(2, 10, "waiting_for_update", true)).toBe(20);
+    expect(sectionProgressPercent(2, 10, "waiting_for_update", true)).toBe(100);
   });
 
   it("weights linear progress by render counts when every section has a count", () => {
@@ -154,7 +154,7 @@ describe("sectionProgressPercent", () => {
     ];
 
     expect(sectionProgressPercent(2, 3, "in_progress", false, sections)).toBe(30);
-    expect(sectionProgressPercent(2, 3, "waiting_for_update", false, sections)).toBe(40);
+    expect(sectionProgressPercent(2, 3, "waiting_for_update", false, sections)).toBe(100);
     expect(sectionProgressPercent(2, 3, "in_progress", true, sections)).toBe(40);
   });
 
@@ -179,7 +179,7 @@ describe("sectionProgressPercent", () => {
 
     expect(sectionProgressPercent(2, 3, "in_progress", false, sections, -1)).toBe(30);
     expect(sectionProgressPercent(2, 3, "in_progress", false, sections, 10.5)).toBe(30);
-    expect(sectionProgressPercent(2, 3, "waiting_for_update", false, sections, 0)).toBe(40);
+    expect(sectionProgressPercent(2, 3, "waiting_for_update", false, sections, 0)).toBe(100);
     expect(sectionProgressPercent(2, 3, "completed", false, sections, 0)).toBe(100);
     expect(sectionProgressPercent(2, 3, "in_progress", false, [
       ...sections.slice(0, 1),
@@ -196,6 +196,46 @@ describe("sectionProgressPercent", () => {
     ];
 
     expect(sectionProgressPercent(2, 3, "in_progress", false, sections)).toBe(50);
+  });
+
+  it("uses an active section render override with section-count fallback when another count is missing", () => {
+    const sections: GameSection[] = [
+      { number: 1, title: "One", render_count: 100 },
+      { number: 2, title: "Two", render_count: 100 },
+      { number: 3, title: "Three" },
+    ];
+
+    expect(sectionProgressPercent(2, 3, "in_progress", false, sections, 25)).toBe(42);
+  });
+
+  it("gives completed current sections full credit before applying a render override", () => {
+    const sections: GameSection[] = [
+      { number: 1, title: "One", render_count: 100 },
+      { number: 2, title: "Two", render_count: 100, completed: true },
+      { number: 3, title: "Three", render_count: 300 },
+    ];
+
+    expect(sectionProgressPercent(2, 3, "in_progress", true, sections, 0)).toBe(40);
+  });
+
+  it("treats waiting for update as complete through the current content, including without a current section", () => {
+    const sections: GameSection[] = [
+      { number: 1, title: "One" },
+      { number: 2, title: "Two" },
+      { number: 3, title: "Three" },
+    ];
+
+    expect(sectionProgressPercent(1, 3, "waiting_for_update", false, sections, 0)).toBe(100);
+    expect(sectionProgressSummary({
+      player_status: "waiting_for_update",
+      section_noun: "Episode",
+      current_section: null,
+      sections,
+    })).toEqual({
+      label: "3/3 Episodes (100%)",
+      title: "3 of 3 Episodes complete",
+      percent: 100,
+    });
   });
 });
 
@@ -424,6 +464,22 @@ describe("sectionProgressSummary", () => {
       label: "Two: 2/2 Missions (75%)",
       title: "Two: 2 of 2 Missions",
       percent: 75,
+    });
+  });
+
+  it("treats waiting nonlinear games as complete through currently available quests", () => {
+    expect(sectionProgressSummary({
+      section_style: "nonlinear",
+      player_status: "waiting_for_update",
+      section_noun: "Quest",
+      sections: [
+        { number: 1, title: "One", completed: false },
+        { number: 2, title: "Two", completed: true },
+      ],
+    })).toEqual({
+      label: "2/2 Quests (100%)",
+      title: "2 of 2 Quests completed",
+      percent: 100,
     });
   });
 });

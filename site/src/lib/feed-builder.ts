@@ -539,9 +539,11 @@ function buildBundleMemberEntry(
   sections: GameSection[] | null,
 ): Entry | null {
   if (!gameItem) return null;
-  const data = memberItem ?? rev.data ?? {};
+  // Live member data supplies stable display metadata (title/parent), while
+  // event values and progress must come from the revision's point-in-time snapshot.
+  const displayData = memberItem ?? rev.data ?? {};
   const memberId = Number(rev.item);
-  const title = String(data.title ?? rev.data?.title ?? "Untitled");
+  const title = String(displayData.title ?? rev.data?.title ?? "Untitled");
   const date = requireDate(
     rev.activity?.timestamp,
     `game_bundle_members revision ${rev.id}`,
@@ -562,7 +564,7 @@ function buildBundleMemberEntry(
       : `member_updated_${memberId}_${rev.id}`;
   const actionLabel = isCreate ? "Added" : isDelete ? "Removed" : "Updated";
   const event = describeMemberEvent({
-    revision: { ...rev, data },
+    revision: rev,
     previousData,
     sections,
     isCreate,
@@ -590,9 +592,7 @@ function buildBundleMemberEntry(
     nsfw: isGameNsfw(gameItem),
     completed: isDelete
       ? false
-      : isCreate
-        ? data.player_status === "completed"
-        : rev.delta?.player_status === "completed",
+      : rev.data?.player_status === "completed",
   };
 }
 

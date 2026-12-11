@@ -168,6 +168,51 @@ describe("buildFeedEntries", () => {
     expect(entries[0].description).not.toContain("secret");
   });
 
+  it("uses bundle-member revision snapshots for historical progress and live data only for display metadata", async () => {
+    const parentGame = { id: 50, title: "Progress Bundle", slug: "progress-bundle" };
+    const revisions = [
+      {
+        id: 502,
+        item: "51",
+        collection: "game_bundle_members",
+        data: { id: 51, games_id: 50, title: "Snapshot Title", player_status: "in_progress", section_noun: "Episode", current_section: 2, current_render: 50 },
+        delta: { current_render: 50 },
+        activity: { id: 5020, action: "update", timestamp: "2026-10-02T00:00:00Z" },
+      },
+      {
+        id: 501,
+        item: "51",
+        collection: "game_bundle_members",
+        data: { id: 51, games_id: 50, title: "Snapshot Title", player_status: "in_progress", section_noun: "Episode", current_section: 2, current_render: 25 },
+        delta: { current_render: 25 },
+        activity: { id: 5010, action: "update", timestamp: "2026-10-01T00:00:00Z" },
+      },
+    ];
+    mockDirectusFetch(feedRoutes({
+      games: [parentGame],
+      bundleMemberRevisions: revisions,
+      bundleMembers: [{
+        id: 51,
+        games_id: 50,
+        title: "Live Display Title",
+        player_status: "completed",
+        section_noun: "Episode",
+        current_section: 3,
+        current_render: 300,
+      }],
+      sectionRows: [
+        { id: 511, bundle_member_id: 51, games_id: null, number: 1, title: "Episode 1", render_count: 100 },
+        { id: 512, bundle_member_id: 51, games_id: null, number: 2, title: "Episode 2", render_count: 100 },
+        { id: 513, bundle_member_id: 51, games_id: null, number: 3, title: "Episode 3", render_count: 300 },
+      ],
+    }));
+
+    const entries = await buildFeedEntries();
+    expect(entries).toHaveLength(1);
+    expect(entries[0].title).toBe("Included Game Updated - Live Display Title");
+    expect(entries[0].description).toBe("**Current Progress**: Episode 2 (2/3, 25%) → Episode 2 (2/3, 30%)");
+  });
+
   it("does not announce non-Steam synopsis revisions", async () => {
     mockDirectusFetch(feedRoutes({
       gameRevisions: [{

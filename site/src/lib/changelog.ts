@@ -145,36 +145,32 @@ export function fmtDelta(
     // game's total section count is known, append a "current/total (pct%)"
     // suffix so progress is visible without a separate delta line.
     if (f === "current_section") {
-      const noun = sectionNoun(
-        (currentData?.section_noun as string | null | undefined)
-          ?? (prev?.section_noun as string | null | undefined),
-      );
-      const playerStatus = (currentData?.player_status as string | null | undefined)
-        ?? (prev?.player_status as string | null | undefined);
+      if (prev?.section_style === "nonlinear" || currentData?.section_style === "nonlinear") continue;
       const total = sections?.length ?? 0;
-      const fmtProgress = (v: unknown) => {
+      const fmtProgress = (v: unknown, snapshot: Record<string, unknown> | null | undefined) => {
         if (v === null || v === undefined) return humanVal(f, v);
+        const noun = sectionNoun(snapshot?.section_noun as string | null | undefined);
         const match = sections?.find((section) => section.number === v);
         const base  = match?.title ?? `${noun} ${humanVal(f, v)}`;
         if (total <= 0 || typeof v !== "number") return base;
         const percent = sectionProgressPercent(
           v,
           total,
-          playerStatus,
+          snapshot?.player_status as string | null | undefined,
           Boolean(match?.completed),
           sections,
-          (v === prev?.current_section ? prev?.current_render : currentData?.current_render) as number | null | undefined,
+          snapshot?.current_render as number | null | undefined,
         );
         return `${base} (${v}/${total}, ${percent}%)`;
       };
       const oldVal = prev?.[f] ?? null;
       if (oldVal !== null && oldVal !== undefined) {
-        const fromLabel = fmtProgress(oldVal);
-        const toLabel   = fmtProgress(newVal);
+        const fromLabel = fmtProgress(oldVal, prev);
+        const toLabel = fmtProgress(newVal, { ...prev, ...currentData, current_section: newVal });
         if (fromLabel === toLabel) continue; // no-op write (e.g. re-saved unchanged)
         lines.push(`**Current Progress**: ${fromLabel} → ${toLabel}`);
       } else {
-        lines.push(`**Current Progress**: ${fmtProgress(newVal)}`);
+        lines.push(`**Current Progress**: ${fmtProgress(newVal, currentData)}`);
       }
       continue;
     }
@@ -183,6 +179,8 @@ export function fmtDelta(
     // changes; invalid, nonlinear, completed, waiting, and rounded no-ops stay
     // out of History and the shared feed.
     if (f === "current_render") {
+      // A section advance already describes both snapshots in one line.
+      if (Object.prototype.hasOwnProperty.call(delta, "current_section")) continue;
       const before = currentProgressState(prev, sections);
       const after = currentProgressState(currentData, sections);
       if (!before || !after || before.percent === after.percent) continue;

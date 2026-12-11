@@ -157,7 +157,7 @@ describe("changelog value formatting", () => {
     expect(
       fmtDelta(
         { current_section: 2 },
-        { current_section: 1 },
+        { current_section: 1, player_status: "in_progress" },
         { section_noun: "Chapter", player_status: "in_progress" },
         sections,
       ),
@@ -173,7 +173,7 @@ describe("changelog value formatting", () => {
     expect(
       fmtDelta(
         { current_section: 2 },
-        { current_section: 1 },
+        { current_section: 1, player_status: "in_progress" },
         { section_noun: "Chapter", player_status: "in_progress" },
         sections,
       ),
@@ -201,6 +201,45 @@ describe("changelog value formatting", () => {
       { current_render: 26 },
       previous,
       { ...previous, current_render: 26 },
+      sections,
+    )).toBe("");
+  });
+
+  it("formats a section advance and render update as one progress line using both snapshots", () => {
+    const sections = [
+      { number: 1, title: "Prologue", render_count: 100 },
+      { number: 2, title: "The Arrival", render_count: 100 },
+      { number: 3, title: "Finale", render_count: 300 },
+    ];
+    const before = {
+      current_section: 1,
+      current_render: 0,
+      player_status: "waiting_for_update",
+      section_noun: "Chapter",
+    };
+    const after = {
+      current_section: 2,
+      current_render: 0,
+      player_status: "in_progress",
+      section_noun: "Chapter",
+    };
+    const result = fmtDelta(
+      { current_section: 2, current_render: 0, player_status: "in_progress" },
+      before,
+      after,
+      sections,
+    );
+
+    expect(result.match(/\*\*Current Progress\*\*/g)).toHaveLength(1);
+    expect(result).toContain("Prologue (1/3, 100%) → The Arrival (2/3, 20%)");
+  });
+
+  it("does not announce current_render history for nonlinear snapshots", () => {
+    const sections = [{ number: 1, title: "Quest", render_count: 100 }];
+    expect(fmtDelta(
+      { current_section: 1, current_render: 50 },
+      { section_style: "nonlinear", current_section: 1, current_render: 10, player_status: "in_progress" },
+      { section_style: "nonlinear", current_section: 1, current_render: 50, player_status: "in_progress" },
       sections,
     )).toBe("");
   });

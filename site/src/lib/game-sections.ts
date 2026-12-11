@@ -117,6 +117,7 @@ export const sectionProgressPercent = (
   currentRender?: number | null,
 ): number => {
   if (playerStatus === "completed") return 100;
+  if (playerStatus === "waiting_for_update") return 100;
   if (total <= 0 || current <= 0) return 0;
   const halfCredit = HALF_CREDIT_STATUSES.has(playerStatus ?? "") && !currentSectionCompleted;
   const renderSections = sections ?? [];
@@ -125,24 +126,28 @@ export const sectionProgressPercent = (
   const renderTotal = hasCompleteRenderCounts
     ? renderSections.reduce((sum, section) => sum + (section.render_count ?? 0), 0)
     : 0;
-  const currentSection = hasCompleteRenderCounts
-    ? renderSections.find((section) => section.number === current)
-    : undefined;
+  const currentSection = renderSections.find((section) => section.number === current);
   const currentRenderCount = currentSection?.render_count;
-  const priorRenderCount = currentSection
+  const priorRenderCount = hasCompleteRenderCounts && currentSection
     ? renderSections
       .filter((section) => section.number < current)
       .reduce((sum, section) => sum + (section.render_count ?? 0), 0)
     : 0;
-  const useRenderCounts = Boolean(currentSection) && renderTotal > 0;
-  const hasCurrentRender = useRenderCounts
-    && playerStatus !== "waiting_for_update"
+  const useRenderCounts = Boolean(currentSection) && hasCompleteRenderCounts && renderTotal > 0;
+  const hasCurrentRender = Boolean(currentSection)
+    && !currentSectionCompleted
     && Number.isInteger(currentRender)
     && (currentRender ?? -1) >= 0
     && Number.isInteger(currentRenderCount)
     && (currentRenderCount ?? 0) > 0;
-  const ratio = hasCurrentRender
-    ? (priorRenderCount + Math.min(currentRender!, currentRenderCount!)) / renderTotal
+  const ratio = currentSectionCompleted
+    ? useRenderCounts
+      ? (priorRenderCount + (currentRenderCount ?? 0)) / renderTotal
+      : current / total
+    : hasCurrentRender && useRenderCounts
+      ? (priorRenderCount + Math.min(currentRender!, currentRenderCount!)) / renderTotal
+      : hasCurrentRender
+        ? (current - 1 + Math.min(currentRender! / currentRenderCount!, 1)) / total
     : useRenderCounts
       ? (priorRenderCount + (halfCredit ? (currentRenderCount ?? 0) / 2 : (currentRenderCount ?? 0))) / renderTotal
     : halfCredit ? (current - 0.5) / total : current / total;
@@ -154,7 +159,7 @@ export const questProgressPercent = (
   total: number,
   playerStatus?: string | null,
 ): number => {
-  if (playerStatus === "completed") return 100;
+  if (playerStatus === "completed" || playerStatus === "waiting_for_update") return 100;
   if (total <= 0) return 0;
   return Math.min(100, Math.max(0, Math.round((completedCount / total) * 100)));
 };
@@ -192,7 +197,7 @@ export const sectionProgressSummary = (
       };
     }
     const completedCount = sections.filter((section) => section.completed).length;
-    if (entry.player_status === "completed") {
+    if (entry.player_status === "completed" || entry.player_status === "waiting_for_update") {
       return {
         label: `${sections.length}/${sections.length} ${nounPlural} (100%)`,
         title: `${sections.length} of ${sections.length} ${nounPlural} completed`,
@@ -237,6 +242,13 @@ export const sectionProgressSummary = (
   const noun = sectionNoun(entry.section_noun);
   const nounPlural = pluralizeNoun(noun);
   if (current === null) {
+    if (entry.player_status === "waiting_for_update") {
+      return {
+        label: `${sections.length}/${sections.length} ${nounPlural} (100%)`,
+        title: `${sections.length} of ${sections.length} ${nounPlural} complete`,
+        percent: 100,
+      };
+    }
     return { label: `0/${sections.length} ${nounPlural} (0%)`, title: `0 of ${sections.length} ${nounPlural} completed`, percent: 0 };
   }
 

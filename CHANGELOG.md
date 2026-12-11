@@ -1,5 +1,8 @@
 # Changelog
 
+## [1.0.314] - 2026-12-10
+- Progress: correct historical bundle-member progress, treat waiting for update as complete, and make render overrides respect section fallback and completion state in history and feeds.
+
 ## [1.0.313] - 2026-12-10
 - Progress: track renders seen in the current linear section, clamp observations to the section render count, and report percentage changes in history and feeds.
 
