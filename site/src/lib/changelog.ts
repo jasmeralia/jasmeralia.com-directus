@@ -115,6 +115,29 @@ const currentProgressState = (
   };
 };
 
+const waitingStatusLabel = (
+  record: Record<string, unknown> | null | undefined,
+  sections: GameSection[] | null | undefined,
+  enumLabels?: EnumFieldLabels,
+): string => {
+  if (record?.player_status !== "waiting_for_update") {
+    return humanVal("player_status", record?.player_status, enumLabels);
+  }
+  const noun = sectionNoun(record.section_noun as string | null | undefined);
+  const nounPlural = pluralizeNoun(noun);
+  if (record.section_style === "nonlinear") {
+    const completed = (sections ?? []).filter((section) => section.completed).length;
+    return `Waiting for Update (available content: 100%; section tracker: ${completed}/${sections?.length ?? 0} ${nounPlural} marked complete)`;
+  }
+  const current = record.current_section;
+  if (Number.isInteger(current)) {
+    const number = current as number;
+    const title = sections?.find((section) => section.number === number)?.title ?? `${noun} ${number}`;
+    return `Waiting for Update (available content: 100%; latest tracked section: ${title}, ${number}/${sections?.length ?? 0} ${nounPlural})`;
+  }
+  return `Waiting for Update (available content: 100%; current section not recorded, ${sections?.length ?? 0} ${nounPlural} tracked)`;
+};
+
 // Build a Discord-markdown description from a revision delta.
 // prevData is the full data snapshot from the previous revision (for "from" values).
 // currentData is the full snapshot as of this revision, used to look up
@@ -153,6 +176,9 @@ export function fmtDelta(
         const match = sections?.find((section) => section.number === v);
         const base  = match?.title ?? `${noun} ${humanVal(f, v)}`;
         if (total <= 0 || typeof v !== "number") return base;
+        if (snapshot?.player_status === "waiting_for_update") {
+          return `Available content: 100% (latest tracked section: ${base}, ${v}/${total})`;
+        }
         const percent = sectionProgressPercent(
           v,
           total,
@@ -191,12 +217,19 @@ export function fmtDelta(
     const oldVal = prev?.[f] ?? null;
     if (f === "player_status" && isPlanningStatusChange(oldVal, newVal)) continue;
     if (oldVal !== null && oldVal !== undefined) {
-      const fromLabel = humanVal(f, oldVal, enumLabels);
-      const toLabel   = humanVal(f, newVal, enumLabels);
+      const fromLabel = f === "player_status" && oldVal === "waiting_for_update"
+        ? waitingStatusLabel(prev, sections, enumLabels)
+        : humanVal(f, oldVal, enumLabels);
+      const toLabel   = f === "player_status" && newVal === "waiting_for_update"
+        ? waitingStatusLabel(currentData, sections, enumLabels)
+        : humanVal(f, newVal, enumLabels);
       if (fromLabel === toLabel) continue; // no-op write (e.g. re-saved unchanged)
       lines.push(`**${label}**: ${fromLabel} → ${toLabel}`);
     } else {
-      lines.push(`**${label}**: ${humanVal(f, newVal, enumLabels)}`);
+      const shown = f === "player_status" && newVal === "waiting_for_update"
+        ? waitingStatusLabel(currentData, sections, enumLabels)
+        : humanVal(f, newVal, enumLabels);
+      lines.push(`**${label}**: ${shown}`);
     }
   }
   return lines.join("\n");

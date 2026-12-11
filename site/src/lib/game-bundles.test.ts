@@ -250,6 +250,23 @@ describe("bundleProgressSummary", () => {
       percent: 67,
     });
   });
+
+  it("shows a waiting member's available-content progress without calling rows complete", () => {
+    expect(bundleProgressSummary({ bundle_members: [member(1, {
+      title: "Waiting Story",
+      player_status: "waiting_for_update",
+      section_noun: "Quest",
+      section_style: "nonlinear",
+      sections: [
+        { number: 1, title: "One", completed: false },
+        { number: 2, title: "Two", completed: true },
+      ],
+    })] })).toEqual({
+      label: "Waiting Story: Available content: 100%",
+      title: "Waiting Story: All currently available content played; 1 of 2 Quests are marked complete in section data",
+      percent: 100,
+    });
+  });
 });
 
 describe("sectionDataIndicator", () => {

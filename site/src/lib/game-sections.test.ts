@@ -170,6 +170,14 @@ describe("sectionProgressPercent", () => {
     expect(sectionProgressPercent(2, 3, "in_progress", false, sections, 500)).toBe(40);
   });
 
+  it("uses a known active-section render count when other section counts are missing", () => {
+    expect(sectionProgressPercent(2, 3, "in_progress", false, [
+      { number: 1, title: "One" },
+      { number: 2, title: "Two", render_count: 100 },
+      { number: 3, title: "Three" },
+    ], 25)).toBe(42);
+  });
+
   it("keeps estimated progress for invalid current renders and ignores the override for completed or waiting games", () => {
     const sections: GameSection[] = [
       { number: 1, title: "One", render_count: 100 },
@@ -232,8 +240,8 @@ describe("sectionProgressPercent", () => {
       current_section: null,
       sections,
     })).toEqual({
-      label: "3/3 Episodes (100%)",
-      title: "3 of 3 Episodes complete",
+      label: "Available content: 100%",
+      title: "All currently available content played; section tracker has no current section across 3 Episodes",
       percent: 100,
     });
   });
@@ -398,7 +406,7 @@ describe("sectionProgressSummary", () => {
     });
   });
 
-  it("clamps nonlinear games to 100% when completed regardless of row-level completed flags", () => {
+  it("keeps completed nonlinear progress at 100% while retaining row-level counts", () => {
     expect(sectionProgressSummary({
       player_status: "completed",
       section_style: "nonlinear",
@@ -407,8 +415,8 @@ describe("sectionProgressSummary", () => {
         { number: 1, title: "One", completed: false },
       ],
     })).toEqual({
-      label: "1/1 Quests (100%)",
-      title: "1 of 1 Quests completed",
+      label: "Completed (100%; tracker: 0/1 Quests marked complete)",
+      title: "Game marked completed; 0 of 1 Quests are marked complete in section data",
       percent: 100,
     });
   });
@@ -467,7 +475,7 @@ describe("sectionProgressSummary", () => {
     });
   });
 
-  it("treats waiting nonlinear games as complete through currently available quests", () => {
+  it("shows full available progress without claiming incomplete nonlinear rows are complete", () => {
     expect(sectionProgressSummary({
       section_style: "nonlinear",
       player_status: "waiting_for_update",
@@ -477,8 +485,24 @@ describe("sectionProgressSummary", () => {
         { number: 2, title: "Two", completed: true },
       ],
     })).toEqual({
-      label: "2/2 Quests (100%)",
-      title: "2 of 2 Quests completed",
+      label: "Available content: 100%",
+      title: "All currently available content played; 1 of 2 Quests are marked complete in section data",
+      percent: 100,
+    });
+  });
+
+  it("shows waiting linear progress without implying the current section is complete", () => {
+    expect(sectionProgressSummary({
+      player_status: "waiting_for_update",
+      current_section: 1,
+      section_noun: "Chapter",
+      sections: [
+        { number: 1, title: "Opening", completed: false },
+        { number: 2, title: "Finale", completed: false },
+      ],
+    })).toEqual({
+      label: "Available content: 100%",
+      title: "All currently available content played; latest tracked section is Opening (1 of 2 Chapters)",
       percent: 100,
     });
   });

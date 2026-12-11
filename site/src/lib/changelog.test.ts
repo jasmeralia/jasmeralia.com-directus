@@ -231,7 +231,7 @@ describe("changelog value formatting", () => {
     );
 
     expect(result.match(/\*\*Current Progress\*\*/g)).toHaveLength(1);
-    expect(result).toContain("Prologue (1/3, 100%) → The Arrival (2/3, 20%)");
+    expect(result).toContain("Available content: 100% (latest tracked section: Prologue, 1/3) → The Arrival (2/3, 20%)");
   });
 
   it("does not announce current_render history for nonlinear snapshots", () => {
@@ -345,6 +345,28 @@ describe("changelog value formatting", () => {
     expect(
       fmtDelta({ player_status: "in_progress" }, { player_status: "plan_to_play" }),
     ).toBe(`**Play Status**: Plan to Play ${deltaArrow} In Progress`);
+  });
+
+  it("describes waiting status as full available progress with truthful section counts", () => {
+    expect(fmtDelta(
+      { player_status: "waiting_for_update" },
+      { player_status: "in_progress" },
+      { player_status: "waiting_for_update", current_section: 1, section_noun: "Chapter" },
+      [
+        { number: 1, title: "Opening", completed: false },
+        { number: 2, title: "Finale", completed: false },
+      ],
+    )).toBe("**Play Status**: In Progress → Waiting for Update (available content: 100%; latest tracked section: Opening, 1/2 Chapters)");
+
+    expect(fmtDelta(
+      { player_status: "waiting_for_update" },
+      { player_status: "in_progress" },
+      { player_status: "waiting_for_update", section_style: "nonlinear", section_noun: "Quest" },
+      [
+        { number: 1, title: "One", completed: false },
+        { number: 2, title: "Two", completed: true },
+      ],
+    )).toContain("section tracker: 1/2 Quests marked complete");
   });
 
   it("keeps moves between not_started and plan_to_play out of the change feed", () => {

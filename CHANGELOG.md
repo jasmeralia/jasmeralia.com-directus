@@ -1,5 +1,8 @@
 # Changelog
 
+## [1.0.315] - 2026-12-10
+- Progress: give Waiting for Update a truthful full-available-content label with section context across cards, franchise cards, History, and RSS; preserve completion transitions through feed consolidation and cover the completed-member classification regression.
+
 ## [1.0.314] - 2026-12-10
 - Progress: correct historical bundle-member progress, treat waiting for update as complete, and make render overrides respect section fallback and completion state in history and feeds.
 

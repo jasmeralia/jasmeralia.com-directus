@@ -197,10 +197,17 @@ export const sectionProgressSummary = (
       };
     }
     const completedCount = sections.filter((section) => section.completed).length;
-    if (entry.player_status === "completed" || entry.player_status === "waiting_for_update") {
+    if (entry.player_status === "waiting_for_update") {
       return {
-        label: `${sections.length}/${sections.length} ${nounPlural} (100%)`,
-        title: `${sections.length} of ${sections.length} ${nounPlural} completed`,
+        label: "Available content: 100%",
+        title: `All currently available content played; ${completedCount} of ${sections.length} ${nounPlural} are marked complete in section data`,
+        percent: 100,
+      };
+    }
+    if (entry.player_status === "completed") {
+      return {
+        label: `Completed (100%; tracker: ${completedCount}/${sections.length} ${nounPlural} marked complete)`,
+        title: `Game marked completed; ${completedCount} of ${sections.length} ${nounPlural} are marked complete in section data`,
         percent: 100,
       };
     }
@@ -244,8 +251,8 @@ export const sectionProgressSummary = (
   if (current === null) {
     if (entry.player_status === "waiting_for_update") {
       return {
-        label: `${sections.length}/${sections.length} ${nounPlural} (100%)`,
-        title: `${sections.length} of ${sections.length} ${nounPlural} complete`,
+        label: "Available content: 100%",
+        title: `All currently available content played; section tracker has no current section across ${sections.length} ${nounPlural}`,
         percent: 100,
       };
     }
@@ -262,6 +269,13 @@ export const sectionProgressSummary = (
     entry.current_render,
   );
   const currentTitle = currentSection?.title ?? `${noun} ${current}`;
+  if (entry.player_status === "waiting_for_update") {
+    return {
+      label: "Available content: 100%",
+      title: `All currently available content played; latest tracked section is ${currentTitle} (${current} of ${sections.length} ${nounPlural})`,
+      percent: 100,
+    };
+  }
   return {
     label: `${currentTitle}: ${current}/${sections.length} ${nounPlural} (${percent}%)`,
     title: `${currentTitle}: ${current} of ${sections.length} ${nounPlural}`,

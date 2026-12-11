@@ -99,6 +99,23 @@ describe("buildFeedEntries", () => {
     expect(await buildFeedEntries()).toEqual(before);
   });
 
+  it("uses truthful available-content wording for Waiting for Update RSS status", async () => {
+    const game = { id: 9, title: "Waiting Game", slug: "waiting-game", section_style: "linear", section_noun: "Chapter" };
+    mockDirectusFetch(feedRoutes({
+      games: [game],
+      gameRevisions: [
+        { id: 92, item: "9", collection: "games", data: { ...game, player_status: "waiting_for_update", current_section: 1 }, delta: { player_status: "waiting_for_update" }, activity: { action: "update", timestamp: "2026-10-03T02:00:00Z" } },
+        { id: 91, item: "9", collection: "games", data: { ...game, player_status: "in_progress", current_section: 1 }, delta: {}, activity: { action: "update", timestamp: "2026-10-03T01:00:00Z" } },
+      ],
+      sectionRows: [
+        { id: 901, games_id: 9, bundle_member_id: null, number: 1, title: "Opening", completed: false },
+        { id: 902, games_id: 9, bundle_member_id: null, number: 2, title: "Finale", completed: false },
+      ],
+    }));
+    const entry = (await buildFeedEntries())[0];
+    expect(entry.description).toContain("Waiting for Update (available content: 100%; latest tracked section: Opening, 1/2 Chapters)");
+  });
+
   it("announces a synopsis-only Steam backfill without exposing its text", async () => {
     const games = [
       { id: 1, title: "New Synopsis", slug: "new-synopsis" },
@@ -768,6 +785,46 @@ describe("buildFeedEntries", () => {
       expect(entries[0].title).toBe("Game Updated: Saints & Sinners");
       expect(entries[0].description).toContain("**Play Status**: On Hold");
       expect(entries[0].description).toContain("**URL**: https://guide.test");
+    });
+
+    it("preserves completion when a title edit follows the transition inside the consolidation window", async () => {
+      mockDirectusFetch(feedRoutes({
+        gameRevisions: [
+          {
+            id: 46, item: "30", collection: "games",
+            data: { title: "Saints & Sinners Remastered", slug: "saints-sinners", player_status: "completed" },
+            delta: { title: "Saints & Sinners Remastered" },
+            activity: { action: "update", timestamp: "2026-09-16T06:10:00Z" },
+          },
+          {
+            id: 45, item: "30", collection: "games",
+            data: { title: "Saints & Sinners", slug: "saints-sinners", player_status: "in_progress" },
+            delta: { player_status: "completed" },
+            activity: { action: "update", timestamp: "2026-09-16T06:00:00Z" },
+          },
+        ],
+        games: [game],
+      }));
+      const entries = await buildFeedEntries();
+      expect(entries).toHaveLength(1);
+      expect(entries[0].completed).toBe(true);
+      expect(entries[0].description).toContain("Completed");
+    });
+
+    it("does not classify a title edit after completion as a new completion", async () => {
+      mockDirectusFetch(feedRoutes({
+        bundleMemberRevisions: [{
+          id: 47, item: "34", collection: "game_bundle_members",
+          data: { id: 34, games_id: 30, title: "Renamed Included Story", player_status: "completed" },
+          delta: { title: "Renamed Included Story" },
+          activity: { action: "update", timestamp: "2026-09-16T06:20:00Z" },
+        }],
+        bundleMembers: [{ id: 34, games_id: 30, title: "Renamed Included Story", player_status: "completed" }],
+        games: [game],
+      }));
+      const entries = await buildFeedEntries();
+      const memberEntry = entries.find((entry) => entry.title.includes("Renamed Included Story"));
+      expect(memberEntry?.completed).toBe(false);
     });
   });
 });

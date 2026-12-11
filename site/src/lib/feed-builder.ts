@@ -485,7 +485,9 @@ function mergeGameSession(session: Entry[]): Entry {
     imageUrl,
     guid: rssGuid("game", slug, `consolidated_${anchorMs}`, last.pubDate, "consolidated session"),
     nsfw: session.some((entry) => entry.nsfw),
-    completed: last.completed,
+    // A later title/link edit in the same window must not erase a genuine
+    // completion transition, while an edit after completion carries false.
+    completed: session.some((entry) => entry.completed),
   };
 }
 

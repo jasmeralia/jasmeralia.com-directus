@@ -1,7 +1,7 @@
 import type { DirectusFile } from "./directus";
 import type { GameArtRow } from "./game-art";
 import type { GameSection } from "./game-sections";
-import { directGameSections, pluralizeNoun, sectionNoun, sectionProgressPercent } from "./game-sections";
+import { directGameSections, pluralizeNoun, sectionNoun, sectionProgressPercent, sectionProgressSummary } from "./game-sections";
 import { compareLabels } from "./list-format";
 
 export type BundleSectionDataStatus = "unknown" | "not_applicable" | "tracked";
@@ -157,10 +157,26 @@ export const bundleProgressSummary = (
 
   const active = members.filter(
     (member) => member.player_status === "in_progress"
-      || member.player_status === "on_hold",
+      || member.player_status === "on_hold"
+      || member.player_status === "waiting_for_update",
   );
   if (active.length === 1) {
     const member = active[0];
+    if (member.player_status === "waiting_for_update") {
+      const progress = sectionProgressSummary(member, { nested: true });
+      if (progress) {
+        return {
+          label: `${member.title}: ${progress.label}`,
+          title: `${member.title}: ${progress.title}`,
+          percent: progress.percent,
+        };
+      }
+      return {
+        label: `${member.title}: Available content: 100%`,
+        title: `${member.title}: All currently available content played`,
+        percent: 100,
+      };
+    }
     const total = member.sections?.length ?? 0;
     const current = typeof member.current_section === "number"
       ? member.current_section
@@ -190,13 +206,23 @@ export const bundleProgressSummary = (
   }
 
   if (active.length > 1) {
-    const label = `${active.length} included games in progress`;
+    const waiting = active.filter((member) => member.player_status === "waiting_for_update").length;
+    const label = waiting
+      ? `${active.length} included games in progress or waiting for updates`
+      : `${active.length} included games in progress`;
     return { label, title: label, percent: null };
   }
 
   const completed = members.filter(
     (member) => member.player_status === "completed",
   ).length;
+  const upToDate = members.filter(
+    (member) => member.player_status === "completed" || member.player_status === "waiting_for_update",
+  ).length;
+  if (upToDate === members.length) {
+    const label = `${upToDate} of ${members.length} included games complete or waiting for updates (100%)`;
+    return { label, title: label, percent: 100 };
+  }
   const label = `${completed} of ${members.length} included games completed`;
   return {
     label,
