@@ -898,10 +898,10 @@ const coverStackStyle = [
                         <div class="bundle-member-meta">
                           {member.player_status === "in_progress" && memberCurrent === null
                             ? `In Progress - Current ${memberNoun.toLowerCase()} unknown`
+                          : member.player_status === "waiting_for_update"
+                          ? "Available content: 100%"
                             : memberCurrent !== null && memberSections.length > 0
                             ? `Currently on ${memberNoun} ${memberCurrent} of ${memberSections.length}`
-                            : member.player_status === "waiting_for_update"
-                            ? "Available content: 100%"
                             : memberCurrent !== null
                             ? `Currently on ${memberNoun} ${memberCurrent}`
                             : `${memberSections.length} ${pluralizeNoun(memberNoun)}`}

@@ -177,7 +177,7 @@ export function fmtDelta(
         const match = sections?.find((section) => section.number === v);
         const base  = match?.title ?? `${noun} ${humanVal(f, v)}`;
         if (snapshot?.player_status === "waiting_for_update" && total <= 0) {
-          return `Available content: 100% (${waitingStatusContext(snapshot, sections)})`;
+          return `Available content: 100% (latest tracked section: ${base})`;
         }
         if (total <= 0 || typeof v !== "number") return base;
         if (snapshot?.player_status === "waiting_for_update") {
@@ -211,6 +211,7 @@ export function fmtDelta(
     if (f === "current_render") {
       // A section advance already describes both snapshots in one line.
       if (Object.prototype.hasOwnProperty.call(delta, "current_section")) continue;
+      if (currentData?.player_status === "completed" || currentData?.player_status === "waiting_for_update") continue;
       const before = currentProgressState(prev, sections);
       const after = currentProgressState(currentData, sections);
       if (!before || !after || before.percent === after.percent) continue;
@@ -225,12 +226,14 @@ export function fmtDelta(
       const toLabel   = humanVal(f, newVal, enumLabels);
       if (fromLabel === toLabel) continue; // no-op write (e.g. re-saved unchanged)
       lines.push(`**${label}**: ${fromLabel} → ${toLabel}`);
-      if (f === "player_status" && newVal === "waiting_for_update") {
+      if (f === "player_status" && newVal === "waiting_for_update"
+        && !Object.prototype.hasOwnProperty.call(delta, "current_section")) {
         lines.push(`**Available Content**: 100% (${waitingStatusContext(currentData, sections)})`);
       }
     } else {
       lines.push(`**${label}**: ${humanVal(f, newVal, enumLabels)}`);
-      if (f === "player_status" && newVal === "waiting_for_update") {
+      if (f === "player_status" && newVal === "waiting_for_update"
+        && !Object.prototype.hasOwnProperty.call(delta, "current_section")) {
         lines.push(`**Available Content**: 100% (${waitingStatusContext(currentData, sections)})`);
       }
     }

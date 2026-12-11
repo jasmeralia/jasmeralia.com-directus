@@ -214,6 +214,7 @@ export type SourceEntry = FeedEntry & {
   widget?: { tag: UpdateTag; subject: string };
   gameTitle?: string;
   added?: boolean;
+  currentCompleted?: boolean;
 };
 
 type Entry = SourceEntry;
@@ -273,9 +274,12 @@ function buildGameEntry(
     guid: rssGuid("game", slug, gameGuidEvent(rev, synopsisChange), date, `game revision ${rev.id}`),
     nsfw: isGameNsfw(gameItem ?? {}),
     completed: prevData !== null
+      && Object.prototype.hasOwnProperty.call(prevData, "player_status")
+      && typeof prevData.player_status === "string"
       && prevData.player_status !== "completed"
       && rev.delta?.player_status === "completed"
       && rev.data?.player_status === "completed",
+    currentCompleted: data.player_status === "completed",
   };
 }
 
@@ -472,6 +476,7 @@ function mergeGameSession(session: Entry[]): Entry {
   const widgetEntry = addedWidgetEntry ?? synopsisWidgetEntry ?? [...session].reverse().find((entry) => entry.widget);
   const slug = requireGuidPart(last.guid.split(":")[1], "consolidated session slug");
   const anchorMs = session[0].pubDate.getTime();
+  const latestKnownCompletion = [...session].reverse().find((entry) => entry.currentCompleted !== undefined);
   return {
     title,
     gameTitle,
@@ -490,7 +495,7 @@ function mergeGameSession(session: Entry[]): Entry {
     nsfw: session.some((entry) => entry.nsfw),
     // A later title/link edit in the same window must not erase a genuine
     // completion transition, while an edit after completion carries false.
-    completed: session.some((entry) => entry.completed),
+    completed: session.some((entry) => entry.completed) && latestKnownCompletion?.currentCompleted !== false,
   };
 }
 
@@ -597,9 +602,12 @@ function buildBundleMemberEntry(
     nsfw: isGameNsfw(gameItem),
     completed: !isDelete
       && previousData !== null
+      && Object.prototype.hasOwnProperty.call(previousData, "player_status")
+      && typeof previousData.player_status === "string"
       && previousData.player_status !== "completed"
       && rev.delta?.player_status === "completed"
       && rev.data?.player_status === "completed",
+    currentCompleted: !isDelete && rev.data?.player_status === "completed",
   };
 }
 

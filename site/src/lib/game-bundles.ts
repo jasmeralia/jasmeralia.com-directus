@@ -233,7 +233,7 @@ export const bundleProgressSummary = (
       const label = `${completed} of ${members.length} included games completed`;
       return { label, title: label, percent: 100 };
     }
-    const label = `${upToDate} of ${members.length} included games complete or waiting for updates (100%)`;
+    const label = `${upToDate} of ${members.length} included games up to date (100%)`;
     return { label, title: label, percent: 100 };
   }
   const label = waiting > 0

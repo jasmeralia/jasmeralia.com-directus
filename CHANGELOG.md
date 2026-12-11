@@ -1,5 +1,8 @@
 # Changelog
 
+## [1.0.318] - 2026-12-10
+- Progress: tighten completion transition evidence and same-session reverts, preserve Waiting for Update ordinals without denominators, and align bundle summaries and progress labels.
+
 ## [1.0.317] - 2026-12-10
 - Progress: require an explicit completed status transition for feed completion badges, correct mixed bundle summaries, show truthful Waiting for Update context without section rows, and clarify current-render reset behavior.
 

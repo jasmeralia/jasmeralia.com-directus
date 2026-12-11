@@ -251,13 +251,13 @@ describe("bundleProgressSummary", () => {
     });
   });
 
-  it("counts waiting members as up to date without changing the completed-only label", () => {
+  it("uses consistent up-to-date totals for waiting and mixed bundles", () => {
     expect(bundleProgressSummary({ bundle_members: [
       member(1, { player_status: "waiting_for_update" }),
       member(2, { player_status: "waiting_for_update" }),
     ] })).toEqual({
-      label: "2 of 2 included games complete or waiting for updates (100%)",
-      title: "2 of 2 included games complete or waiting for updates (100%)",
+      label: "2 of 2 included games up to date (100%)",
+      title: "2 of 2 included games up to date (100%)",
       percent: 100,
     });
     expect(bundleProgressSummary({ bundle_members: [
@@ -276,6 +276,14 @@ describe("bundleProgressSummary", () => {
       label: "2 of 2 included games completed",
       title: "2 of 2 included games completed",
       percent: 100,
+    });
+    expect(bundleProgressSummary({ bundle_members: [
+      member(1, { player_status: "completed" }),
+      member(2, { player_status: "in_progress" }),
+    ] })).toEqual({
+      label: "Member 2: In Progress",
+      title: "Member 2: In Progress",
+      percent: null,
     });
   });
 

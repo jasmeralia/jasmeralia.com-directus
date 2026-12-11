@@ -127,7 +127,7 @@ describe("buildFeedEntries", () => {
       ],
     }));
     const entry = (await buildFeedEntries())[0];
-    expect(entry.description).toContain("Available content: 100% (no section rows are tracked)");
+    expect(entry.description).toContain("Available content: 100% (latest tracked section: Chapter 2)");
     expect(entry.description).not.toMatch(/\b2\/0\b/);
   });
 
@@ -912,6 +912,58 @@ describe("buildFeedEntries", () => {
       expect(entries[0].completed).toBe(false);
     });
 
+    it("requires an explicit prior player status even when the prior snapshot exists", async () => {
+      mockDirectusFetch(feedRoutes({
+        gameRevisions: [
+          {
+            id: 54, item: "30", collection: "games",
+            data: { title: "Renamed Completed Game", slug: "saints-sinners", player_status: "completed" },
+            delta: { title: "Renamed Completed Game", player_status: "completed" },
+            activity: { action: "update", timestamp: "2026-09-16T07:10:00Z" },
+          },
+          {
+            id: 53, item: "30", collection: "games",
+            data: { title: "Saints & Sinners", slug: "saints-sinners" },
+            delta: { title: "Saints & Sinners" },
+            activity: { action: "update", timestamp: "2026-09-16T07:00:00Z" },
+          },
+        ],
+        games: [game],
+      }));
+      const entries = await buildFeedEntries();
+      expect(entries).toHaveLength(1);
+      expect(entries[0].completed).toBe(false);
+    });
+
+    it("does not preserve a completion badge after a same-session revert", async () => {
+      mockDirectusFetch(feedRoutes({
+        gameRevisions: [
+          {
+            id: 57, item: "30", collection: "games",
+            data: { title: "Saints & Sinners", slug: "saints-sinners", player_status: "in_progress" },
+            delta: { player_status: "in_progress" },
+            activity: { action: "update", timestamp: "2026-09-16T07:20:00Z" },
+          },
+          {
+            id: 56, item: "30", collection: "games",
+            data: { title: "Saints & Sinners", slug: "saints-sinners", player_status: "completed" },
+            delta: { player_status: "completed" },
+            activity: { action: "update", timestamp: "2026-09-16T07:10:00Z" },
+          },
+          {
+            id: 55, item: "30", collection: "games",
+            data: { title: "Saints & Sinners", slug: "saints-sinners", player_status: "in_progress" },
+            delta: { player_status: "in_progress" },
+            activity: { action: "update", timestamp: "2026-09-16T07:00:00Z" },
+          },
+        ],
+        games: [game],
+      }));
+      const entries = await buildFeedEntries();
+      expect(entries).toHaveLength(1);
+      expect(entries[0].completed).toBe(false);
+    });
+
     it("does not classify an unchanged completed status resubmitted with a member title edit", async () => {
       mockDirectusFetch(feedRoutes({
         bundleMemberRevisions: [
@@ -926,6 +978,30 @@ describe("buildFeedEntries", () => {
             data: { id: 34, games_id: 30, title: "Included Story", player_status: "completed" },
             delta: { player_status: "completed" },
             activity: { action: "update", timestamp: "2026-09-16T06:30:00Z" },
+          },
+        ],
+        bundleMembers: [{ id: 34, games_id: 30, title: "Renamed Included Story", player_status: "completed" }],
+        games: [game],
+      }));
+      const entries = await buildFeedEntries();
+      expect(entries).toHaveLength(1);
+      expect(entries[0].completed).toBe(false);
+    });
+
+    it("requires an explicit prior member status before classifying completion", async () => {
+      mockDirectusFetch(feedRoutes({
+        bundleMemberRevisions: [
+          {
+            id: 61, item: "34", collection: "game_bundle_members",
+            data: { id: 34, games_id: 30, title: "Renamed Included Story", player_status: "completed" },
+            delta: { title: "Renamed Included Story", player_status: "completed" },
+            activity: { action: "update", timestamp: "2026-09-16T07:10:00Z" },
+          },
+          {
+            id: 60, item: "34", collection: "game_bundle_members",
+            data: { id: 34, games_id: 30, title: "Included Story" },
+            delta: { title: "Included Story" },
+            activity: { action: "update", timestamp: "2026-09-16T07:00:00Z" },
           },
         ],
         bundleMembers: [{ id: 34, games_id: 30, title: "Renamed Included Story", player_status: "completed" }],

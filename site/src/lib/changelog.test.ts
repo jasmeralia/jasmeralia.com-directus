@@ -270,6 +270,34 @@ describe("changelog value formatting", () => {
     )).toBe("");
   });
 
+  it("keeps waiting progress ordinals without inventing a denominator", () => {
+    expect(fmtDelta(
+      { current_section: 3 },
+      { current_section: 2, section_noun: "Chapter", player_status: "waiting_for_update" },
+      { current_section: 3, section_noun: "Chapter", player_status: "waiting_for_update" },
+      [],
+    )).toBe("**Current Progress**: Available content: 100% (latest tracked section: Chapter 2) → Available content: 100% (latest tracked section: Chapter 3)");
+  });
+
+  it("does not add duplicate available-content or current-render lines on status changes", () => {
+    const sections = [{ number: 1, title: "One", render_count: 100 }];
+    const waiting = fmtDelta(
+      { current_section: 1, current_render: 50, player_status: "waiting_for_update" },
+      { current_section: 1, current_render: 0, player_status: "in_progress" },
+      { current_section: 1, current_render: 50, player_status: "waiting_for_update" },
+      sections,
+    );
+    expect(waiting.match(/Available content/g)).toHaveLength(1);
+    expect(waiting.match(/Current Progress/g)).toHaveLength(1);
+    const completed = fmtDelta(
+      { current_render: 50, player_status: "completed" },
+      { current_section: 1, current_render: 0, player_status: "in_progress" },
+      { current_section: 1, current_render: 50, player_status: "completed" },
+      sections,
+    );
+    expect(completed).not.toContain("Current Progress");
+  });
+
   it("shows an em dash when current_section becomes undefined", () => {
     expect(
       fmtDelta(

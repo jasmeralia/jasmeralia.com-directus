@@ -25,7 +25,8 @@ describe("buildGameHistory", () => {
       ],
     });
     expect(entries).toHaveLength(2);
-    expect(entries.every((entry) => entry.bodyHtml.includes("no section rows are tracked"))).toBe(true);
+    expect(entries[0].bodyHtml).toContain("latest tracked section: Chapter 2");
+    expect(entries[1].bodyHtml).toContain("no section rows are tracked");
     expect(entries[1].bodyHtml).toContain('<a href="/played_statuses/waiting_for_update/index.html">Waiting for Update</a>');
   });
 
