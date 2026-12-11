@@ -330,13 +330,22 @@ export type Revision = {
 };
 
 /** Rebuild sparse Directus revision snapshots from each item's prior snapshot and delta. */
-export function reconstructRevisionSnapshots(revisions: Revision[]): Revision[] {
+export function reconstructRevisionSnapshots(
+  revisions: Revision[],
+  options: { ignoreUnanchoredTitleDeltas?: boolean } = {},
+): Revision[] {
   const currentByRevision = new Map<number, Record<string, unknown>>();
   const currentByItem = new Map<string, Record<string, unknown>>();
   for (const revision of [...revisions].sort((left, right) => left.id - right.id)) {
     const item = String(revision.item);
     const previous = currentByItem.get(item) ?? {};
-    const current = { ...previous, ...(revision.data ?? {}), ...(revision.delta ?? {}) };
+    const delta = { ...(revision.delta ?? {}) };
+    if (options.ignoreUnanchoredTitleDeltas
+      && typeof previous.title !== "string"
+      && typeof revision.data?.title !== "string") {
+      delete delta.title;
+    }
+    const current = { ...previous, ...(revision.data ?? {}), ...delta };
     currentByRevision.set(revision.id, current);
     currentByItem.set(item, current);
   }

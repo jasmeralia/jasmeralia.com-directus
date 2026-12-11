@@ -789,8 +789,8 @@ export async function buildSourceEntries(): Promise<SourceEntry[]> {
     fetchAllGameGenreLinks(),
     fetchAllGameSections(),
   ]);
-  const gameRevisions = reconstructRevisionSnapshots(allGameRevs);
-  const memberRevisions = reconstructRevisionSnapshots(allBundleMemberRevs);
+  const gameRevisions = reconstructRevisionSnapshots(allGameRevs, { ignoreUnanchoredTitleDeltas: true });
+  const memberRevisions = reconstructRevisionSnapshots(allBundleMemberRevs, { ignoreUnanchoredTitleDeltas: true });
   // Keep the existing 100-revision window unchanged for ordinary game events,
   // while allowing a separate recent window for Steam synopsis announcements.
   // This preserves already-published legacy GUIDs during bulk synopsis writes.

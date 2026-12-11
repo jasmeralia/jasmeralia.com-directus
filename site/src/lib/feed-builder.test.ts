@@ -590,12 +590,36 @@ describe("buildFeedEntries", () => {
     mockDirectusFetch(feedRoutes({
       gameRevisions: [
         { id: 2, item: "94", collection: "games", data: null, delta: { title: "Renamed" }, activity: { id: 904, action: "update", timestamp: "2026-10-02T15:00:00Z" } },
-        { id: 1, item: "94", collection: "games", data: null, delta: { title: "Original" }, activity: { id: 903, action: "update", timestamp: "2026-10-02T14:00:00Z" } },
+        { id: 1, item: "94", collection: "games", data: { title: "Original", slug: "original-title" }, delta: {}, activity: { id: 903, action: "create", timestamp: "2026-10-02T14:00:00Z" } },
+      ],
+      games: [{ id: 94, title: "Renamed", slug: "renamed" }],
+    }));
+    const entries = await buildFeedEntries();
+    expect(entries.map((entry) => entry.description)).toContain("**Title**: Original → Renamed");
+  });
+
+  it("does not carry an unanchored title delta into later sparse feed events", async () => {
+    mockDirectusFetch(feedRoutes({
+      games: [{ id: 95, title: "Trusted Name", slug: "trusted-name" }],
+      gameRevisions: [
+        { id: 2, item: "95", collection: "games", data: null, delta: { player_status: "on_hold" }, activity: { id: 905, action: "update", timestamp: "2026-10-02T15:00:00Z" } },
+        { id: 1, item: "95", collection: "games", data: null, delta: { title: "Untrusted Name" }, activity: { id: 904, action: "update", timestamp: "2026-10-02T14:00:00Z" } },
       ],
     }));
     const entries = await buildFeedEntries();
     expect(entries).toHaveLength(1);
-    expect(entries[0].description).toBe("**Title**: Original → Renamed");
+    expect(entries[0].title).toBe("Game Updated: Trusted Name");
+    expect(entries[0].description).not.toContain("Untrusted Name");
+  });
+
+  it("suppresses an unanchored title change when no trusted title is available", async () => {
+    mockDirectusFetch(feedRoutes({
+      gameRevisions: [{
+        id: 96, item: "96", collection: "games", data: null, delta: { title: "Untrusted Name" },
+        activity: { id: 906, action: "update", timestamp: "2026-10-02T16:00:00Z" },
+      }],
+    }));
+    await expect(buildFeedEntries()).resolves.toEqual([]);
   });
 
   it("emits mixed game revisions without version-field description lines", async () => {
