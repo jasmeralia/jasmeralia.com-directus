@@ -13,6 +13,41 @@ const emptyHistoryInputs = () => ({
 });
 
 describe("buildGameHistory", () => {
+  it("reconstructs sparse current-render snapshots for history progress", () => {
+    const entries = buildGameHistory({
+      gameId: 7,
+      reviews: [], tierEntries: [], links: [], bundleMembers: [],
+      sections: [{ id: 1, number: 1, title: "Opening", render_count: 100 }],
+      sectionMeta: { style: "linear", noun: "Chapter" },
+      ...emptyHistoryInputs(),
+      allGameRevisions: [
+        { id: 3, item: "7", collection: "games", data: { current_render: 25 }, delta: { current_render: 25 }, activity: { action: "update", timestamp: "2026-10-03T12:00:00Z" } },
+        { id: 2, item: "7", collection: "games", data: { current_render: 0 }, delta: { current_render: 0 }, activity: { action: "update", timestamp: "2026-10-02T12:00:00Z" } },
+        { id: 1, item: "7", collection: "games", data: { title: "Game", player_status: "in_progress", current_section: 1, current_render: 0 }, delta: {}, activity: { action: "create", timestamp: "2026-10-01T12:00:00Z" } },
+      ],
+    });
+    expect(entries[0].bodyHtml).toContain("Current Progress");
+    expect(entries[0].bodyHtml).toContain("Opening (1/1, 0%) → Opening (1/1, 25%)");
+  });
+
+  it("reconstructs sparse bundle-member render snapshots in history", () => {
+    const entries = buildGameHistory({
+      gameId: 7,
+      reviews: [], tierEntries: [], links: [],
+      bundleMembers: [{ id: 41, title: "Included Story", sectionNoun: "Episode", sections: [
+        { id: 1, number: 1, title: "Opening", render_count: 100 },
+      ] }],
+      ...emptyHistoryInputs(),
+      allBundleMemberRevisions: [
+        { id: 3, item: "41", collection: "game_bundle_members", data: { current_render: 25 }, delta: { current_render: 25 }, activity: { action: "update", timestamp: "2026-10-03T12:00:00Z" } },
+        { id: 2, item: "41", collection: "game_bundle_members", data: { current_render: 0 }, delta: { current_render: 0 }, activity: { action: "update", timestamp: "2026-10-02T12:00:00Z" } },
+        { id: 1, item: "41", collection: "game_bundle_members", data: { id: 41, games_id: 7, title: "Included Story", player_status: "in_progress", current_section: 1, current_render: 0 }, delta: {}, activity: { action: "create", timestamp: "2026-10-01T12:00:00Z" } },
+      ],
+    });
+    const progressEntry = entries.find((entry) => entry.bodyHtml.includes("Current Progress"));
+    expect(progressEntry?.bodyHtml).toContain("Opening (1/1, 0%) → Opening (1/1, 25%)");
+  });
+
   it("shows available-content context for waiting game creation and later section edits without rows", () => {
     const entries = buildGameHistory({
       gameId: 7,

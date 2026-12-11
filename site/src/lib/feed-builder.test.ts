@@ -524,6 +524,38 @@ describe("buildFeedEntries", () => {
     ]);
   });
 
+  it("orders tied game, revisionless link, and game update events by activity ID", async () => {
+    mockDirectusFetch(feedRoutes({
+      games: [{ id: 80, title: "Ordered Game", slug: "ordered-game" }],
+      gameRevisions: [
+        { id: 20, item: "80", collection: "games", data: { title: "Ordered Game", slug: "ordered-game", player_status: "on_hold" }, delta: { player_status: "on_hold" }, activity: { id: 30, action: "update", timestamp: "2026-10-02T12:00:00Z" } },
+        { id: 10, item: "80", collection: "games", data: { title: "Ordered Game", slug: "ordered-game", release_year: 2020 }, delta: {}, activity: { id: 10, action: "create", timestamp: "2026-10-02T12:00:00Z" } },
+      ],
+      linkActivities: [{ id: 20, action: "create", collection: "games_links", item: "81", timestamp: "2026-10-02T12:00:00Z" }],
+      linkItems: [{ id: 81, games_id: 80, url: "https://store.test", kind: "download" }],
+    }));
+    const entries = await buildFeedEntries();
+    expect(entries).toHaveLength(1);
+    const description = entries[0].description;
+    expect(description.indexOf("Year")).toBeLessThan(description.indexOf("URL"));
+    expect(description.indexOf("URL")).toBeLessThan(description.indexOf("Play Status"));
+  });
+
+  it("requests bundle-member slugs for duplicate-title progress labels", async () => {
+    const fetchMock = mockDirectusFetch(feedRoutes({
+      games: [{ id: 30, title: "Saints & Sinners", slug: "saints-sinners" }],
+      bundleMembers: [{ id: 91, games_id: 30, slug: "episode-one", title: "Episode", player_status: "in_progress" }],
+      bundleMemberRevisions: [
+        { id: 91, item: "91", collection: "game_bundle_members", data: { id: 91, games_id: 30, slug: "episode-one", title: "Episode", player_status: "in_progress" }, delta: {}, activity: { id: 901, action: "create", timestamp: "2026-10-02T12:00:00Z" } },
+      ],
+    }));
+    await buildFeedEntries();
+    const memberFetch = fetchMock.mock.calls
+      .map(([input]) => decodeURIComponent(String(input)))
+      .find((url) => url.includes("/items/game_bundle_members?"));
+    expect(memberFetch).toContain("slug");
+  });
+
   it("emits mixed game revisions without version-field description lines", async () => {
     mockDirectusFetch(feedRoutes({
       gameRevisions: [
@@ -1238,7 +1270,7 @@ describe("buildFeedEntries", () => {
         { id: 301, item: "30", collection: "games", data: { ...game, player_status: "in_progress", current_section: 1, current_render: 101 }, delta: { current_render: 101 }, activity: { action: "update", timestamp: "2026-09-16T06:03:00Z" } },
         ...Array.from({ length: 100 }, (_, index) => {
           const render = index + 1;
-          return { id: 300 - index, item: "30", collection: "games", data: { ...game, player_status: "in_progress", current_section: 1, current_render: render }, delta: { current_render: render }, activity: { action: "update", timestamp: "2026-09-16T06:02:00Z" } };
+          return { id: 300 - index, item: "30", collection: "games", data: { ...game, player_status: "in_progress", current_section: 1, current_render: render }, delta: { current_render: render, current_section: 1 }, activity: { action: "update", timestamp: "2026-09-16T06:02:00Z" } };
         }),
         { id: 200, item: "30", collection: "games", data: { ...game, player_status: "in_progress", current_section: 1, current_render: 0 }, delta: { player_status: "in_progress" }, activity: { action: "update", timestamp: "2026-09-16T06:01:00Z" } },
         { id: 199, item: "30", collection: "games", data: { ...game, player_status: "on_hold", current_section: 1, current_render: 0 }, delta: { player_status: "on_hold" }, activity: { action: "update", timestamp: "2026-09-16T06:00:00Z" } },
@@ -1261,7 +1293,7 @@ describe("buildFeedEntries", () => {
           item: "104",
           collection: "game_bundle_members",
           data: { ...member, current_render: render },
-          delta: { games_id: 30, current_render: render },
+          delta: { games_id: 30, current_render: render, current_section: 1 },
           activity: { action: "update", timestamp: "2026-09-16T06:03:00Z" },
         };
       });
@@ -1345,6 +1377,27 @@ describe("buildFeedEntries", () => {
       expect(entries[0].description).toContain("Available Content**: 100%");
       expect(entries[0].description).not.toContain("25%");
     });
+  });
+
+  it("caps game metadata lookups to the visible revision window", async () => {
+    const revisions = Array.from({ length: 150 }, (_, index) => {
+      const id = 150 - index;
+      return {
+        id,
+        item: String(id),
+        collection: "games",
+        data: { title: `Game ${id}`, slug: `game-${id}` },
+        delta: {},
+        activity: { id: 1000 + id, action: "create", timestamp: `2026-09-${String(1 + Math.floor(index / 24)).padStart(2, "0")}T${String(index % 24).padStart(2, "0")}:00:00Z` },
+      };
+    });
+    const fetchMock = mockDirectusFetch(feedRoutes({ gameRevisions: revisions }));
+    await buildFeedEntries();
+    const requestedGameIds = fetchMock.mock.calls
+      .map(([input]) => new URL(String(input)))
+      .filter((url) => url.pathname === "/items/games")
+      .flatMap((url) => (url.searchParams.get("filter[id][_in]") ?? "").split(",").filter(Boolean));
+    expect(requestedGameIds).toHaveLength(100);
   });
 });
 

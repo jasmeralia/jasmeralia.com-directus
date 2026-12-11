@@ -1,5 +1,9 @@
 # Changelog
 
+## [1.0.323] - 2026-12-10
+- History and feeds: reconstruct sparse game and bundle-member snapshots, filter silent progress writes before applying visible-event caps, and use activity IDs to order tied game events consistently.
+- Feeds: include bundle-member slugs in event metadata for unambiguous progress labels.
+
 ## [1.0.322] - 2026-12-10
 - Feeds: reconstruct sparse revision snapshots, preserve visible events across revision caps, and order tied feed entries consistently.
 - Progress: preserve the latest tracked section for Waiting for Update without section rows and include active member progress in mixed bundle summaries.

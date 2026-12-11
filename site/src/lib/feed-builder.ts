@@ -13,6 +13,7 @@ import {
   fmtDelta,
   fmtNewGame,
   previousRevisionDataMap,
+  reconstructRevisionSnapshots,
   type Activity,
   type Revision,
 } from "./changelog";
@@ -215,32 +216,6 @@ function knownPlayerStatuses(revisions: Revision[]): Map<number, { previous: unk
   return result;
 }
 
-function reconstructRevisionSnapshots(revisions: Revision[]): Revision[] {
-  const currentByRevision = new Map<number, Record<string, unknown>>();
-  const currentByItem = new Map<string, Record<string, unknown>>();
-  for (const revision of [...revisions].sort((left, right) => left.id - right.id)) {
-    const item = String(revision.item);
-    const previous = currentByItem.get(item) ?? {};
-    const delta = { ...(revision.delta ?? {}) };
-    // A malformed/incomplete row with no title snapshot and no prior title
-    // cannot safely become a visible game event from a title delta.
-    if (typeof previous.title !== "string" && typeof revision.data?.title !== "string") {
-      delete delta.title;
-    }
-    const current = {
-      ...previous,
-      ...(revision.data ?? {}),
-      ...delta,
-    };
-    currentByRevision.set(revision.id, current);
-    currentByItem.set(item, current);
-  }
-  return revisions.map((revision) => ({
-    ...revision,
-    data: currentByRevision.get(revision.id) ?? revision.data,
-  }));
-}
-
 function isSilentCurrentRenderNoOp(
   delta: Record<string, unknown>,
   previous: Record<string, unknown> | null,
@@ -249,7 +224,7 @@ function isSilentCurrentRenderNoOp(
 ): boolean {
   const fields = Object.keys(delta);
   return fields.length > 0
-    && fields.every((field) => field === "current_render")
+    && fields.every((field) => field === "current_render" || field === "current_section")
     && !fmtDelta(delta, previous, current, sections).trim();
 }
 
@@ -278,10 +253,13 @@ export type SourceEntry = FeedEntry & {
   added?: boolean;
   currentCompleted?: boolean;
   completionSubject?: string;
+  activityOrder?: number;
   revisionOrder?: number;
 };
 
 type Entry = SourceEntry;
+
+const eventOrder = (entry: Entry): number => entry.activityOrder ?? entry.revisionOrder ?? Number.MIN_SAFE_INTEGER;
 
 // ─── entry builders ───────────────────────────────────────────────────────────
 
@@ -327,6 +305,7 @@ function buildGameEntry(
       guid: rssGuid("game", slug, "created", date, `game revision ${rev.id}`),
       nsfw: isGameNsfw(gameItem ?? {}),
       completed: false,
+      activityOrder: rev.activity?.id,
       revisionOrder: rev.id,
     };
   }
@@ -360,6 +339,7 @@ function buildGameEntry(
       && knownStatuses.current === "completed",
     currentCompleted: knownStatuses.current === "completed",
     completionSubject: `game:${rev.item}`,
+    activityOrder: rev.activity?.id,
     revisionOrder: rev.id,
   };
 }
@@ -396,6 +376,8 @@ function buildReviewEntry(
       guid: rssGuid("review", slug, "published", date, `review revision ${rev.id}`),
       nsfw: isGameNsfw(reviewGame ?? {}),
       completed: false,
+      activityOrder: rev.activity?.id,
+      revisionOrder: rev.id,
     };
   }
 
@@ -408,6 +390,8 @@ function buildReviewEntry(
     guid: rssGuid("review", slug, "updated", date, `review revision ${rev.id}`),
     nsfw: isGameNsfw(reviewGame ?? {}),
     completed: false,
+    activityOrder: rev.activity?.id,
+    revisionOrder: rev.id,
   };
 }
 
@@ -433,6 +417,8 @@ function buildTierListEntry(rev: Revision, tierListItem: DirectusRecord | null):
       guid: rssGuid("tier-list", slug, "published", date, `tier list revision ${rev.id}`),
       nsfw: isTierListNsfw(tierListItem ?? data),
       completed: false,
+      activityOrder: rev.activity?.id,
+      revisionOrder: rev.id,
     };
   }
 
@@ -447,6 +433,8 @@ function buildTierListEntry(rev: Revision, tierListItem: DirectusRecord | null):
     guid: rssGuid("tier-list", slug, "updated", date, `tier list revision ${rev.id}`),
     nsfw: isTierListNsfw(tierListItem ?? data),
     completed: false,
+    activityOrder: rev.activity?.id,
+    revisionOrder: rev.id,
   };
 }
 
@@ -487,6 +475,7 @@ function buildTierListGameEntries(
       guid: rssGuid("tier-list", tierSlug, "game_added", date, `tier list game activity ${resolved[0].act.id}`),
       nsfw: isTierBoardEntryNsfw(game, tierList),
       completed: false,
+      activityOrder: resolved[0].act.id,
     }];
   }
 
@@ -501,6 +490,7 @@ function buildTierListGameEntries(
     guid: rssGuid("tier-list", tierSlug, "games_added", date, `tier list game activity batch ${tierList.id}`),
     nsfw: isTierListNsfw(tierList) || resolved.some(({ game }) => isGameNsfw(game)),
     completed: false,
+    activityOrder: Math.max(...resolved.map(({ act }) => act.id)),
   }];
 }
 
@@ -539,8 +529,7 @@ function buildGameLinkEntry(
     guid: rssGuid("game", slug, `link_${act.action}_${kind}_${act.id}`, date, `games_link activity ${act.id}`),
     nsfw: isGameNsfw(gameItem),
     completed: false,
-    // Revision IDs and activity IDs are independent sequences. If no matching
-    // revision exists, let the GUID provide the deterministic tie-break.
+    activityOrder: act.id,
     revisionOrder: revision?.id,
   };
 }
@@ -612,6 +601,7 @@ function mergeGameSession(session: Entry[]): Entry {
     pubDate: last.pubDate,
     imageUrl,
     guid: rssGuid("game", slug, `consolidated_${anchorMs}`, last.pubDate, "consolidated session"),
+    activityOrder: Math.max(...session.map((entry) => entry.activityOrder ?? Number.MIN_SAFE_INTEGER)),
     revisionOrder: Math.max(...session.map((entry) => entry.revisionOrder ?? Number.MIN_SAFE_INTEGER)),
     nsfw: session.some((entry) => entry.nsfw),
     // Track each direct game/member independently. A later edit to another
@@ -643,7 +633,7 @@ function consolidateGameEntries(entries: Entry[]): Entry[] {
   const merged: Entry[] = [];
   for (const group of byGame.values()) {
     group.sort((a, b) => a.pubDate.getTime() - b.pubDate.getTime()
-      || (a.revisionOrder ?? Number.MAX_SAFE_INTEGER) - (b.revisionOrder ?? Number.MAX_SAFE_INTEGER)
+      || eventOrder(a) - eventOrder(b)
       || a.guid.localeCompare(b.guid));
     let session: Entry[] = [];
     let anchor = 0;
@@ -746,6 +736,7 @@ function buildBundleMemberEntry(
       && knownStatuses.current === "completed",
     currentCompleted: !isDelete && knownStatuses.current === "completed",
     completionSubject: `member:${memberId}`,
+    activityOrder: rev.activity?.id,
     revisionOrder: rev.id,
   };
 }
@@ -767,6 +758,7 @@ export async function buildSourceEntries(): Promise<SourceEntry[]> {
     allLinkRevs,
     genreActs,
     allGenreLinks,
+    allLiveSections,
   ] = await Promise.all([
     fetchRevisions("games",       -1),
     fetchRevisions("reviews",     LIMIT_REVIEWS),
@@ -780,6 +772,7 @@ export async function buildSourceEntries(): Promise<SourceEntry[]> {
     fetchRevisions("games_links", -1),
     fetchCreateActivity("games_genres", LIMIT_GENRES),
     fetchAllGameGenreLinks(),
+    fetchAllGameSections(),
   ]);
   const gameRevisions = reconstructRevisionSnapshots(allGameRevs);
   const memberRevisions = reconstructRevisionSnapshots(allBundleMemberRevs);
@@ -796,10 +789,51 @@ export async function buildSourceEntries(): Promise<SourceEntry[]> {
       && Object.keys(feedDelta(delta)).length === 0;
     return isCreateRevision(revision, false) || !synopsisOnly;
   });
-  const allStandardRevisionIds = new Set(standardGameRevs.map(({ id }) => id));
-  let gameRevs = [...standardGameRevs, ...synopsisRevs.filter(({ id }) => !allStandardRevisionIds.has(id))]
-    .sort((left, right) => right.id - left.id);
   const bundleMemberRevs = memberRevisions;
+  const gamePrevMap = previousRevisionDataMap(
+    gameRevisions,
+    gameRevisions.filter((revision) => revision.activity?.action === "update"),
+  );
+  const bundleMemberPrevMap = previousRevisionDataMap(
+    memberRevisions,
+    memberRevisions.filter((revision) => revision.activity?.action === "update"),
+  );
+
+  const gameSectionsMap: Record<number, GameSection[]> = {};
+  const bundleMemberSectionsMap: Record<number, GameSection[]> = {};
+  const liveSectionParents = new Map<number, SectionParent>();
+  const liveSectionMemberIds = new Set<number>();
+  for (const row of allLiveSections) {
+    const gameId = relationId(row.games_id);
+    const memberId = relationId(row.bundle_member_id);
+    if (gameId) (gameSectionsMap[gameId] ??= []).push(row);
+    if (memberId) {
+      liveSectionMemberIds.add(memberId);
+      (bundleMemberSectionsMap[memberId] ??= []).push(row);
+      if (row.id !== undefined) liveSectionParents.set(row.id, { kind: "bundle_member", id: memberId });
+    } else if (gameId && row.id !== undefined) {
+      liveSectionParents.set(row.id, { kind: "game", id: gameId });
+    }
+  }
+
+  // Silent progress-only writes remain in the reconstructed streams for sparse
+  // snapshot lookup, but don't consume the visible event windows.
+  const standardWindowCandidates = standardGameRevs.filter((revision) => {
+    const gameId = Number(revision.item);
+    return !isSilentCurrentRenderNoOp(
+      feedDelta(revision.delta), gamePrevMap[revision.id] ?? null, revision.data ?? null,
+      directGameSections(gameSectionsMap[gameId]),
+    );
+  }).sort((left, right) => right.id - left.id).slice(0, LIMIT_GAMES);
+  const selectedStandardIds = new Set(standardWindowCandidates.map(({ id }) => id));
+  const gameRevs = [...standardWindowCandidates, ...synopsisRevs.filter(({ id }) => !selectedStandardIds.has(id))]
+    .sort((left, right) => right.id - left.id);
+  const bundleMemberWindowCandidates = bundleMemberRevs.filter((revision) => !isSilentCurrentRenderNoOp(
+    bundleDelta(revision.delta ?? null),
+    bundleDelta(bundleMemberPrevMap[revision.id] ?? null),
+    revision.data ?? null,
+    bundleMemberSectionsMap[Number(revision.item)] ?? null,
+  )).sort((left, right) => right.id - left.id).slice(0, LIMIT_BUNDLE_MEMBERS);
 
   // Revisions may carry parent relations; use those where present to seed the
   // batch lookups, then fill gaps from live section rows after fetching them.
@@ -820,7 +854,7 @@ export async function buildSourceEntries(): Promise<SourceEntry[]> {
   const reviewItemIds = reviewRevs.map((r) => Number(r.item));
   const gameRevisionIds = gameRevs.map((r) => Number(r.item));
   const bundleMemberItemIds = Array.from(new Set([
-    ...bundleMemberRevs.map((r) => Number(r.item)),
+    ...bundleMemberWindowCandidates.map((r) => Number(r.item)),
     ...sectionBundleMemberIds,
   ]));
   const tierListRevisionIds = tierListRevs.map((revision) => Number(revision.item));
@@ -856,7 +890,7 @@ export async function buildSourceEntries(): Promise<SourceEntry[]> {
     return partition;
   };
 
-  const [tlgItemMap, glinkItemMap, reviewItemMap, bundleMemberItemMap, musicListItemMap, allLiveSections] = await Promise.all([
+  const [tlgItemMap, glinkItemMap, reviewItemMap, bundleMemberItemMap, musicListItemMap] = await Promise.all([
     fetchItemMap("tier_list_games", tlgItemIds, "id,game_id,tier_list_id,rating"),
     fetchItemMap("games_links",     glinkItemIds, "id,games_id,url,kind"),
     fetchItemMap("reviews", reviewItemIds,
@@ -864,38 +898,21 @@ export async function buildSourceEntries(): Promise<SourceEntry[]> {
     fetchItemMapBatched(
       "game_bundle_members",
       bundleMemberItemIds,
-      "id,games_id,title,player_status,section_data_status,section_noun,current_section",
+      "id,games_id,slug,title,player_status,section_data_status,section_noun,current_section",
     ),
     fetchItemMap("games_music_lists", Array.from(musicListIds), "id,games_id,title,sort,description,url"),
-    fetchAllGameSections(),
   ]);
 
   // Directus revision snapshots omit parent foreign keys. Resolve ownership
   // from a collection-wide live-row fetch, independent of game/member revision
   // windows, and collect the full section lists needed for before/after counts.
-  const gameSectionsMap: Record<number, GameSection[]> = {};
-  const bundleMemberSectionsMap: Record<number, GameSection[]> = {};
-  const liveSectionParents = new Map<number, SectionParent>();
-  const liveSectionMemberIds = new Set<number>();
-  for (const row of allLiveSections) {
-    const gameId = relationId(row.games_id);
-    const memberId = relationId(row.bundle_member_id);
-    if (gameId) (gameSectionsMap[gameId] ??= []).push(row);
-    if (memberId) {
-      liveSectionMemberIds.add(memberId);
-      (bundleMemberSectionsMap[memberId] ??= []).push(row);
-      if (row.id !== undefined) liveSectionParents.set(row.id, { kind: "bundle_member", id: memberId });
-    } else if (gameId && row.id !== undefined) {
-      liveSectionParents.set(row.id, { kind: "game", id: gameId });
-    }
-  }
   const missingSectionMemberIds = Array.from(liveSectionMemberIds)
     .filter((memberId) => !bundleMemberItemMap[memberId]);
   if (missingSectionMemberIds.length) {
     Object.assign(bundleMemberItemMap, await fetchItemMapBatched(
       "game_bundle_members",
       missingSectionMemberIds,
-      "id,games_id,title,player_status,section_data_status,section_noun,current_section",
+      "id,games_id,slug,title,player_status,section_data_status,section_noun,current_section",
     ));
   }
   const sectionParentGameIds = new Set<number>();
@@ -934,7 +951,7 @@ export async function buildSourceEntries(): Promise<SourceEntry[]> {
     if (gameId) gameIdsForMusic.add(gameId);
   }
   const gameIdsForBundleMembers = new Set<number>();
-  for (const rev of bundleMemberRevs) {
+  for (const rev of bundleMemberWindowCandidates) {
     const liveItem = bundleMemberItemMap[Number(rev.item)];
     const gameId = relationId(liveItem?.games_id ?? rev.data?.games_id);
     if (gameId) gameIdsForBundleMembers.add(gameId);
@@ -967,19 +984,10 @@ export async function buildSourceEntries(): Promise<SourceEntry[]> {
   // 4. Process game revisions. Previous snapshots come from the collection-wide
   // revision lists above instead of one Directus request per update.
   const createGameRevs = gameRevs.filter((r) => r.activity?.action === "create");
-  const updateGameRevs = gameRevs.filter((r) => r.activity?.action === "update");
-  const updateBundleMemberRevs = bundleMemberRevs.filter(
-    (revision) => revision.activity?.action === "update",
-  );
   const newGameIds     = createGameRevs.map((r) => Number(r.item));
-  const gamePrevMap = previousRevisionDataMap(gameRevisions, updateGameRevs);
   const gameStatusMap = knownPlayerStatuses(gameRevisions);
   const newGameGenreMap: Record<number, string[]> = Object.fromEntries(
     newGameIds.map((id) => [id, genrePartitionForGame(id).initial]),
-  );
-  const bundleMemberPrevMap = previousRevisionDataMap(
-    memberRevisions,
-    updateBundleMemberRevs,
   );
   const bundleMemberStatusMap = knownPlayerStatuses(memberRevisions);
   // Previous review snapshots come from the fetched window, so the oldest
@@ -1009,35 +1017,6 @@ export async function buildSourceEntries(): Promise<SourceEntry[]> {
     if (gameId) musicListGames.set(Number(listIdText), gameId);
     if (typeof list.title === "string") musicListTitles.set(Number(listIdText), list.title);
   }
-
-  // Exclude silent current_render-only no-ops from the ordinary game-event
-  // window, while retaining them for snapshot lookup. This pass only formats
-  // progress deltas, so out-of-window revisions need no activity timestamp.
-  const standardWindowCandidates = standardGameRevs.filter((revision) => {
-    const gameId = Number(revision.item);
-    const renderDelta = feedDelta(revision.delta);
-    return !isSilentCurrentRenderNoOp(
-      renderDelta,
-      gamePrevMap[revision.id] ?? null,
-      revision.data ?? null,
-      directGameSections(gameSectionsMap[gameId]),
-    );
-  }).sort((left, right) => right.id - left.id).slice(0, LIMIT_GAMES);
-  const selectedStandardIds = new Set(standardWindowCandidates.map(({ id }) => id));
-  gameRevs = [...standardWindowCandidates, ...synopsisRevs.filter(({ id }) => !selectedStandardIds.has(id))]
-    .sort((left, right) => right.id - left.id);
-
-  // Apply the same exception to included games: silent render-only writes stay
-  // available for snapshot lookup without displacing visible member events.
-  const bundleMemberWindowCandidates = bundleMemberRevs.filter((revision) => {
-    const memberDelta = bundleDelta(revision.delta ?? null);
-    return !isSilentCurrentRenderNoOp(
-      memberDelta,
-      bundleDelta(bundleMemberPrevMap[revision.id] ?? null),
-      revision.data ?? null,
-      bundleMemberSectionsMap[Number(revision.item)] ?? null,
-    );
-  }).sort((left, right) => right.id - left.id).slice(0, LIMIT_BUNDLE_MEMBERS);
 
   // 5. Build all feed entries
   const entries: Entry[] = [];
@@ -1109,6 +1088,7 @@ export async function buildSourceEntries(): Promise<SourceEntry[]> {
       guid: rssGuid("game", slug, `sections_${run.key}`, date, `game_sections run ${run.key}`),
       nsfw: isGameNsfw(gameItem),
       completed: false,
+      activityOrder: Math.max(...run.revisions.map((revision) => revision.activity?.id ?? Number.MIN_SAFE_INTEGER)),
       revisionOrder: Math.max(...run.revisions.map((revision) => revision.id)),
     });
   }
@@ -1166,6 +1146,7 @@ export async function buildSourceEntries(): Promise<SourceEntry[]> {
       guid: rssGuid("game", slug, `music_list_${revision.id}`, date, `games_music_lists revision ${revision.id}`),
       nsfw: isGameNsfw(gameItem),
       completed: false,
+      activityOrder: revision.activity?.id,
       revisionOrder: revision.id,
     });
   }
@@ -1194,6 +1175,7 @@ export async function buildSourceEntries(): Promise<SourceEntry[]> {
       guid: rssGuid("game", slug, `music_tracks_${gameId}_${run.listId}_${run.key.split("_").at(-1)}`, date, `games_tracks run ${run.key}`),
       nsfw: isGameNsfw(gameItem),
       completed: false,
+      activityOrder: Math.max(...run.revisions.map((revision) => revision.activity?.id ?? Number.MIN_SAFE_INTEGER)),
       revisionOrder: Math.max(...run.revisions.map((revision) => revision.id)),
     });
   }
@@ -1226,6 +1208,7 @@ export async function buildSourceEntries(): Promise<SourceEntry[]> {
       guid: rssGuid("game", slug, `genre_added_${activity.id}`, date, `games_genres activity ${activity.id}`),
       nsfw: isGameNsfw(gameItem),
       completed: false,
+      activityOrder: activity.id,
     });
   }
 
@@ -1246,7 +1229,7 @@ export async function buildSourceEntries(): Promise<SourceEntry[]> {
   // 6. Consolidate bursts of same-game activity, sort, dedupe guids, limit
   const consolidated = consolidateGameEntries(entries);
   consolidated.sort((a, b) => b.pubDate.getTime() - a.pubDate.getTime()
-    || (b.revisionOrder ?? Number.MIN_SAFE_INTEGER) - (a.revisionOrder ?? Number.MIN_SAFE_INTEGER)
+    || eventOrder(b) - eventOrder(a)
     || a.guid.localeCompare(b.guid));
   const seen  = new Set<string>();
   const top   = consolidated.filter((e) => {
