@@ -612,6 +612,62 @@ describe("buildFeedEntries", () => {
     expect(entries[0].description).not.toContain("Untrusted Name");
   });
 
+  it("uses a sparse create title as the anchor for a later rename", async () => {
+    mockDirectusFetch(feedRoutes({
+      games: [{ id: 97, title: "Renamed Game", slug: "renamed-game" }],
+      gameRevisions: [
+        { id: 2, item: "97", collection: "games", data: null, delta: { title: "Renamed Game" }, activity: { id: 907, action: "update", timestamp: "2026-10-02T17:00:00Z" } },
+        { id: 1, item: "97", collection: "games", data: null, delta: { title: "Original Game" }, activity: { id: 906, action: "create", timestamp: "2026-10-02T16:45:00Z" } },
+      ],
+    }));
+    const entries = await buildFeedEntries();
+    expect(entries).toHaveLength(1);
+    expect(entries[0].description).toContain("Original Game → Renamed Game");
+  });
+
+  it("does not use an unanchored sparse title for a deleted bundle-member heading", async () => {
+    mockDirectusFetch(feedRoutes({
+      games: [{ id: 30, title: "Saints & Sinners", slug: "saints-sinners" }],
+      bundleMemberRevisions: [
+        { id: 103, item: "103", collection: "game_bundle_members", data: null, delta: {}, activity: { id: 1003, action: "delete", timestamp: "2026-10-02T18:00:00Z" } },
+        { id: 102, item: "103", collection: "game_bundle_members", data: null, delta: { title: "Untrusted Member" }, activity: { id: 1002, action: "update", timestamp: "2026-10-02T17:30:00Z" } },
+        { id: 101, item: "103", collection: "game_bundle_members", data: { games_id: 30 }, delta: {}, activity: { id: 1001, action: "create", timestamp: "2026-10-02T17:00:00Z" } },
+      ],
+    }));
+    const entries = await buildFeedEntries();
+    expect(entries).toEqual([]);
+    expect(JSON.stringify(entries)).not.toContain("Untrusted Member");
+  });
+
+  it("uses reconstructed NSFW data for recovered games and treats unknown ratings conservatively", async () => {
+    mockDirectusFetch(feedRoutes({
+      gameRevisions: [
+        { id: 4, item: "99", collection: "games", data: null, delta: { player_status: "on_hold" }, activity: { id: 909, action: "update", timestamp: "2026-10-02T19:00:00Z" } },
+        { id: 3, item: "99", collection: "games", data: { title: "Unknown Rating", slug: "unknown-rating", nsfw: false }, delta: {}, activity: { id: 908, action: "create", timestamp: "2026-10-02T18:00:00Z" } },
+        { id: 2, item: "98", collection: "games", data: null, delta: { player_status: "on_hold" }, activity: { id: 907, action: "update", timestamp: "2026-10-02T18:00:00Z" } },
+        { id: 1, item: "98", collection: "games", data: { title: "Recovered NSFW", slug: "recovered-nsfw", nsfw: true, genres: [] }, delta: {}, activity: { id: 906, action: "create", timestamp: "2026-10-02T17:00:00Z" } },
+      ],
+    }));
+    const entries = await buildFeedEntries();
+    expect(entries.find(({ title }) => title === "Game Updated: Recovered NSFW")?.nsfw).toBe(true);
+    expect(entries.find(({ title }) => title === "Game Updated: Unknown Rating")?.nsfw).toBe(true);
+  });
+
+  it("keeps the legacy consolidated GUID when a recovered event joins the session", async () => {
+    const first = { id: 110, item: "110", collection: "games", data: { title: "Stable Game", slug: "stable-game", player_status: "in_progress" }, delta: { player_status: "in_progress" }, activity: { id: 1110, action: "update", timestamp: "2026-10-02T20:00:00Z" } };
+    const second = { id: 111, item: "110", collection: "games", data: { title: "Stable Game", slug: "stable-game", player_status: "completed" }, delta: { player_status: "completed" }, activity: { id: 1111, action: "update", timestamp: "2026-10-02T20:10:00Z" } };
+    mockDirectusFetch(feedRoutes({ games: [{ id: 110, title: "Stable Game", slug: "stable-game" }], gameRevisions: [second, first] }));
+    const published = await buildFeedEntries();
+    expect(published).toHaveLength(1);
+    const legacyGuid = published[0].guid;
+
+    const recovered = { id: 109, item: "110", collection: "games", data: null, delta: { release_year: 2024 }, activity: { id: 1109, action: "update", timestamp: "2026-10-02T19:50:00Z" } };
+    mockDirectusFetch(feedRoutes({ games: [{ id: 110, title: "Stable Game", slug: "stable-game" }], gameRevisions: [second, first, recovered] }));
+    const updated = await buildFeedEntries();
+    expect(updated).toHaveLength(1);
+    expect(updated[0].guid).toBe(legacyGuid);
+  });
+
   it("suppresses an unanchored title change when no trusted title is available", async () => {
     mockDirectusFetch(feedRoutes({
       gameRevisions: [{
@@ -1336,7 +1392,7 @@ describe("buildFeedEntries", () => {
         { id: 301, item: "30", collection: "games", data: { ...game, player_status: "in_progress", current_section: 1, current_render: 101 }, delta: { current_render: 101 }, activity: { action: "update", timestamp: "2026-09-16T06:03:00Z" } },
         ...Array.from({ length: 100 }, (_, index) => {
           const render = index + 1;
-          return { id: 300 - index, item: "30", collection: "games", data: { ...game, player_status: "in_progress", current_section: 1, current_render: render }, delta: { current_render: render, current_section: 1 }, activity: { action: "update", timestamp: "2026-09-16T06:02:00Z" } };
+          return { id: 300 - index, item: "30", collection: "games", data: { ...game, player_status: "in_progress", current_section: 1, current_render: render }, delta: { current_render: render, current_section: 1, player_status: "in_progress" }, activity: { action: "update", timestamp: "2026-09-16T06:02:00Z" } };
         }),
         { id: 200, item: "30", collection: "games", data: { ...game, player_status: "in_progress", current_section: 1, current_render: 0 }, delta: { player_status: "in_progress" }, activity: { action: "update", timestamp: "2026-09-16T06:01:00Z" } },
         { id: 199, item: "30", collection: "games", data: { ...game, player_status: "on_hold", current_section: 1, current_render: 0 }, delta: { player_status: "on_hold" }, activity: { action: "update", timestamp: "2026-09-16T06:00:00Z" } },
@@ -1348,6 +1404,20 @@ describe("buildFeedEntries", () => {
       const entries = await buildFeedEntries();
       expect(entries).toHaveLength(1);
       expect(entries[0].description).toContain("On Hold → In Progress");
+    });
+
+    it("keeps metadata revisions that accompany a visually silent render save", async () => {
+      mockDirectusFetch(feedRoutes({
+        games: [{ ...game, release_year: 2025 }],
+        gameRevisions: [
+          { id: 211, item: "30", collection: "games", data: { ...game, release_year: 2025, player_status: "in_progress", current_section: 1, current_render: 1 }, delta: { release_year: 2025, current_render: 1, current_section: 1, player_status: "in_progress" }, activity: { action: "update", timestamp: "2026-09-16T06:03:00Z" } },
+          { id: 210, item: "30", collection: "games", data: { ...game, release_year: 2024, player_status: "in_progress", current_section: 1, current_render: 0 }, delta: { release_year: 2024, player_status: "in_progress" }, activity: { action: "update", timestamp: "2026-09-16T06:00:00Z" } },
+        ],
+        sectionRows: [{ id: 301, games_id: 30, number: 1, title: "Chapter 1", render_count: 1000 }],
+      }));
+      const entries = await buildFeedEntries();
+      expect(entries).toHaveLength(1);
+      expect(entries[0].description).toContain("2024 → 2025");
     });
 
     it("keeps a member status event ahead of silent render revisions that also include games_id", async () => {

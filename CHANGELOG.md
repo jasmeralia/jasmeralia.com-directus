@@ -1,5 +1,8 @@
 # Changelog
 
+## [1.0.326] - 2026-12-11
+- Feeds: keep unanchored sparse titles out of later and deleted-member events, anchor sparse create titles, classify recovered games conservatively, preserve published session GUIDs, and keep silent render saves outside visible event caps.
+
 ## [1.0.325] - 2026-12-10
 - History and feeds: preserve anchored sparse title changes while excluding unanchored titles from feed snapshots, keep create events outside silent-progress filtering, and break activity timestamp ties by ID before applying feed limits.
 

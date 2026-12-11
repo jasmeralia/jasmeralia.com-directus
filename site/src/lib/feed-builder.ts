@@ -222,10 +222,13 @@ function isSilentCurrentRenderNoOp(
   current: Record<string, unknown> | null,
   sections: GameSection[] | null,
 ): boolean {
-  const fields = Object.keys(delta);
+  const visibleDelta = Object.fromEntries(Object.entries(delta).filter(([field, value]) =>
+    !previous || !Object.prototype.hasOwnProperty.call(previous, field) || previous[field] !== value,
+  ));
+  const fields = Object.keys(visibleDelta);
   return fields.length > 0
     && fields.every((field) => field === "current_render" || field === "current_section")
-    && !fmtDelta(delta, previous, current, sections).trim();
+    && !fmtDelta(visibleDelta, previous, current, sections).trim();
 }
 
 // ─── entry types ─────────────────────────────────────────────────────────────
@@ -253,6 +256,7 @@ export type SourceEntry = FeedEntry & {
   added?: boolean;
   currentCompleted?: boolean;
   completionSubject?: string;
+  recovered?: boolean;
   activityOrder?: number;
   revisionOrder?: number;
 };
@@ -260,6 +264,24 @@ export type SourceEntry = FeedEntry & {
 type Entry = SourceEntry;
 
 const eventOrder = (entry: Entry): number => entry.activityOrder ?? entry.revisionOrder ?? Number.MIN_SAFE_INTEGER;
+
+function gameFeedNsfw(
+  gameItem: DirectusRecord | null,
+  data: Record<string, unknown>,
+  unknownIsNsfw = false,
+): boolean {
+  const hasKnownRating = (record: Record<string, unknown>): boolean => {
+    const genres = record.genres;
+    return typeof record.nsfw === "boolean"
+      && Array.isArray(genres)
+      && genres.every((genre) => typeof (genre as { genres_id?: { nsfw?: unknown } } | null)?.genres_id?.nsfw === "boolean");
+  };
+  if (gameItem && isGameNsfw(gameItem)) return true;
+  if (isGameNsfw(data)) return true;
+  if (gameItem && hasKnownRating(gameItem)) return false;
+  if (hasKnownRating(data)) return false;
+  return unknownIsNsfw;
+}
 
 // ─── entry builders ───────────────────────────────────────────────────────────
 
@@ -311,7 +333,7 @@ function buildGameEntry(
       pubDate: date,
       imageUrl: imgUrl,
       guid: rssGuid("game", slug, "created", date, `game revision ${rev.id}`),
-      nsfw: isGameNsfw(gameItem ?? {}),
+      nsfw: gameFeedNsfw(gameItem, data, rev.sourceData === null),
       completed: false,
       activityOrder: rev.activity?.id,
       revisionOrder: rev.id,
@@ -340,13 +362,14 @@ function buildGameEntry(
     pubDate: date,
     imageUrl: imgUrl,
     guid: rssGuid("game", slug, gameGuidEvent(rev, synopsisChange), date, `game revision ${rev.id}`),
-    nsfw: isGameNsfw(gameItem ?? {}),
+    nsfw: gameFeedNsfw(gameItem, data, rev.sourceData === null),
     completed: typeof knownStatuses.previous === "string"
       && knownStatuses.previous !== "completed"
       && rev.delta?.player_status === "completed"
       && knownStatuses.current === "completed",
     currentCompleted: knownStatuses.current === "completed",
     completionSubject: `game:${rev.item}`,
+    recovered: rev.sourceData === null,
     activityOrder: rev.activity?.id,
     revisionOrder: rev.id,
   };
@@ -608,7 +631,9 @@ function mergeGameSession(session: Entry[]): Entry {
     description,
     pubDate: last.pubDate,
     imageUrl,
-    guid: rssGuid("game", slug, `consolidated_${anchorMs}`, last.pubDate, "consolidated session"),
+    guid: session.some((entry) => entry.recovered)
+      ? legacyGameSessionGuid(session.filter((entry) => !entry.recovered), last)
+      : rssGuid("game", slug, `consolidated_${anchorMs}`, last.pubDate, "consolidated session"),
     activityOrder: Math.max(...session.map((entry) => entry.activityOrder ?? Number.MIN_SAFE_INTEGER)),
     revisionOrder: Math.max(...session.map((entry) => entry.revisionOrder ?? Number.MIN_SAFE_INTEGER)),
     nsfw: session.some((entry) => entry.nsfw),
@@ -616,6 +641,24 @@ function mergeGameSession(session: Entry[]): Entry {
     // subject cannot erase a completion, while a revert for that subject can.
     completed: [...completedSubjects].some((subject) => latestCompletionBySubject.get(subject) === true),
   };
+}
+
+function legacyGameSessionGuid(legacyEntries: Entry[], fallback: Entry): string {
+  if (legacyEntries.length === 1) return legacyEntries[0].guid;
+  if (legacyEntries.length > 1) {
+    const ordered = [...legacyEntries].sort((a, b) => a.pubDate.getTime() - b.pubDate.getTime()
+      || eventOrder(a) - eventOrder(b)
+      || a.guid.localeCompare(b.guid));
+    const anchorMs = ordered[0].pubDate.getTime();
+    return rssGuid(
+      "game",
+      requireGuidPart(fallback.guid.split(":")[1], "consolidated session slug"),
+      `consolidated_${anchorMs}`,
+      ordered.at(-1)!.pubDate,
+      "legacy consolidated session",
+    );
+  }
+  return fallback.guid;
 }
 
 // Merge same-game entries emitted within GAME_CONSOLIDATION_WINDOW_MS of each
@@ -686,16 +729,20 @@ function buildBundleMemberEntry(
   };
   if (knownStatuses.current !== undefined) data.player_status = knownStatuses.current;
   const memberDelta = bundleDelta(rev.delta ?? null);
-  if (!isCreate
+  const unanchoredTitleDelta = !isCreate
     && Object.prototype.hasOwnProperty.call(memberDelta, "title")
     && typeof previousSnapshot?.title !== "string"
-    && typeof rev.sourceData?.title !== "string") {
-    delete memberDelta.title;
-  }
+    && typeof rev.sourceData?.title !== "string";
+  if (unanchoredTitleDelta) delete memberDelta.title;
   const normalizedRevision = { ...rev, data, delta: memberDelta };
   const displayData = memberItem ?? data;
   const memberId = Number(rev.item);
-  const title = String(displayData.title ?? data.title ?? "Untitled");
+  const knownTitle = unanchoredTitleDelta
+    ? memberItem?.title ?? previousSnapshot?.title
+    : memberItem?.title ?? rev.data?.title ?? previousSnapshot?.title;
+  if (typeof knownTitle !== "string" || !knownTitle) return null;
+  data.title = knownTitle;
+  const title = knownTitle;
   const date = requireDate(
     rev.activity?.timestamp,
     `game_bundle_members revision ${rev.id}`,
@@ -743,7 +790,7 @@ function buildBundleMemberEntry(
       date,
       `game_bundle_members revision ${rev.id}`,
     ),
-    nsfw: isGameNsfw(gameItem),
+    nsfw: gameFeedNsfw(gameItem, {}, rev.sourceData === null),
     completed: !isDelete
       && typeof knownStatuses.previous === "string"
       && knownStatuses.previous !== "completed"
@@ -751,6 +798,7 @@ function buildBundleMemberEntry(
       && knownStatuses.current === "completed",
     currentCompleted: !isDelete && knownStatuses.current === "completed",
     completionSubject: `member:${memberId}`,
+    recovered: rev.sourceData === null,
     activityOrder: rev.activity?.id,
     revisionOrder: rev.id,
   };

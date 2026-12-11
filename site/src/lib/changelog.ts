@@ -341,6 +341,7 @@ export function reconstructRevisionSnapshots(
     const previous = currentByItem.get(item) ?? {};
     const delta = { ...(revision.delta ?? {}) };
     if (options.ignoreUnanchoredTitleDeltas
+      && revision.activity?.action !== "create"
       && typeof previous.title !== "string"
       && typeof revision.data?.title !== "string") {
       delete delta.title;
