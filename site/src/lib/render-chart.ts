@@ -6,6 +6,7 @@ export type RenderChartPoint = {
   count: number | null;
   isCurrent: boolean;
   currentPosition: number | null;
+  progressFraction: number | null;
   markerCount: number;
 };
 
@@ -29,6 +30,9 @@ export const buildRenderChartPoints = (
     const currentPosition = canShowRecordedPosition
       ? currentRender!
       : null;
+    const progressFraction = currentPosition !== null && count !== null && count > 0
+      ? Math.min(currentPosition / count, 1)
+      : null;
 
     if (count === null && currentPosition === null) return [];
 
@@ -38,6 +42,7 @@ export const buildRenderChartPoints = (
       count,
       isCurrent,
       currentPosition,
+      progressFraction,
       markerCount: currentPosition ?? count ?? 0,
     };
   });

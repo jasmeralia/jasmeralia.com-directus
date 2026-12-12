@@ -28,6 +28,12 @@ const tickStep = Math.max(1, Math.ceil(maxCount / 4));
 const topTick = tickStep * 4;
 const x = (index: number) => margin.left + (points.length === 1 ? plotWidth / 2 : plotWidth * index / (points.length - 1));
 const y = (count: number) => margin.top + plotHeight - (count / topTick) * plotHeight;
+const markerX = (index: number) => {
+  const point = points[index];
+  const nextPoint = points[index + 1];
+  if (!point || !nextPoint || point.progressFraction === null) return x(index);
+  return x(index) + (x(index + 1) - x(index)) * point.progressFraction;
+};
 const line = points.flatMap((point, index) => point.count === null
   ? []
   : [`${index === 0 || points[index - 1]?.count === null ? "M" : "L"} ${x(index)} ${y(point.count)}`]).join(" ");
@@ -83,9 +89,9 @@ const hasRecordedPosition = points.some((point) => point.currentPosition !== nul
               aria-expanded="false"
             >
               {point.count !== null ? <circle cx={x(index)} cy={y(point.count)} r="4" class="chart-point" /> : null}
-              <circle cx={x(index)} cy={y(point.markerCount)} r="14" fill="transparent" />
+              <circle cx={markerX(index)} cy={y(point.markerCount)} r="14" fill="transparent" />
               <polygon
-                points={`${x(index)},${y(point.markerCount) - 7} ${x(index) + 7},${y(point.markerCount)} ${x(index)},${y(point.markerCount) + 7} ${x(index) - 7},${y(point.markerCount)}`}
+                points={`${markerX(index)},${y(point.markerCount) - 7} ${markerX(index) + 7},${y(point.markerCount)} ${markerX(index)},${y(point.markerCount) + 7} ${markerX(index) - 7},${y(point.markerCount)}`}
                 class="chart-point chart-point-current"
               />
               <title>{tooltipText(point)}</title>
@@ -100,7 +106,7 @@ const hasRecordedPosition = points.some((point) => point.currentPosition !== nul
               aria-label={`Show tooltip: ${tooltipText(point)}`}
               aria-expanded="false"
             >
-              <circle cx={x(index)} cy={y(point.markerCount)} r="14" fill="transparent" />
+              <circle cx={markerX(index)} cy={y(point.markerCount)} r="14" fill="transparent" />
               {point.count !== null ? <circle cx={x(index)} cy={y(point.count)} r="4" class="chart-point" /> : null}
               <title>{tooltipText(point)}</title>
             </g>

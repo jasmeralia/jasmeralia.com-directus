@@ -18,12 +18,15 @@ describe("buildRenderChartPoints", () => {
       count: 80,
       isCurrent: true,
       currentPosition: 25,
+      progressFraction: 25 / 80,
       markerCount: 25,
     });
   });
 
   it("shows a recorded zero at the start of the section", () => {
-    expect(buildRenderChartPoints(sections, 2, 0, "in_progress")[1].markerCount).toBe(0);
+    const point = buildRenderChartPoints(sections, 2, 0, "in_progress")[1];
+    expect(point.markerCount).toBe(0);
+    expect(point.progressFraction).toBe(0);
   });
 
   it("falls back to the section estimate when the current render is absent or invalid", () => {
@@ -32,13 +35,26 @@ describe("buildRenderChartPoints", () => {
     const negative = buildRenderChartPoints(sections, 2, -1, "in_progress")[1];
 
     expect(missing.currentPosition).toBeNull();
+    expect(missing.progressFraction).toBeNull();
     expect(missing.markerCount).toBe(80);
     expect(fractional.markerCount).toBe(80);
     expect(negative.markerCount).toBe(80);
   });
 
   it("keeps a recorded position above the estimate and preserves that scale value", () => {
-    expect(buildRenderChartPoints(sections, 2, 100, "in_progress")[1].markerCount).toBe(100);
+    const point = buildRenderChartPoints(sections, 2, 100, "in_progress")[1];
+    expect(point.markerCount).toBe(100);
+    expect(point.progressFraction).toBe(1);
+  });
+
+  it("places a nearly complete section just before the following section", () => {
+    const point = buildRenderChartPoints([
+      { number: 1, title: "Act 1", render_count: 400 },
+      { number: 2, title: "Act 2", render_count: 696 },
+      { number: 3, title: "Act 3", render_count: 800 },
+    ], 2, 681, "in_progress")[1];
+
+    expect(point.progressFraction).toBe(681 / 696);
   });
 
   it("ignores recorded positions for completed and waiting-for-update games", () => {
@@ -64,6 +80,7 @@ describe("buildRenderChartPoints", () => {
         count: 100,
         isCurrent: false,
         currentPosition: null,
+        progressFraction: null,
         markerCount: 100,
       },
       {
@@ -72,6 +89,7 @@ describe("buildRenderChartPoints", () => {
         count: null,
         isCurrent: true,
         currentPosition: 25,
+        progressFraction: null,
         markerCount: 25,
       },
     ]);
