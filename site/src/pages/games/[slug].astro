@@ -968,7 +968,7 @@ const coverStackStyle = [
                           ))}
                         </ol>
                       )}
-                      <SectionRenderChart sections={memberSections} currentSection={memberCurrent} playerStatus={member.player_status} />
+                      <SectionRenderChart sections={memberSections} currentSection={memberCurrent} currentRender={member.current_render} playerStatus={member.player_status} />
                     </details>
                   ) : null}
                 </article>
@@ -1077,7 +1077,7 @@ const coverStackStyle = [
               ))}
             </ol>
           )}
-          <SectionRenderChart sections={sections} currentSection={current} playerStatus={game.player_status} />
+          <SectionRenderChart sections={sections} currentSection={current} currentRender={game.current_render} playerStatus={game.player_status} />
         </div>
       ) : null}
 

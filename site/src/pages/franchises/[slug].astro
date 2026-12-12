@@ -243,7 +243,7 @@ const description = plainTextExcerpt(franchise.description)
                 {hasGameRenderChart ? (
                   <details class="member-render-chart">
                     <summary>Estimated renders by section</summary>
-                    <SectionRenderChart sections={gameSections} currentSection={game.current_section ?? null} />
+                    <SectionRenderChart sections={gameSections} currentSection={game.current_section ?? null} currentRender={game.current_render} playerStatus={game.player_status} />
                   </details>
                 ) : null}
                 {member.notes ? <div class="game-note">{member.notes}</div> : null}
@@ -320,7 +320,7 @@ const description = plainTextExcerpt(franchise.description)
                     {hasMemberRenderChart ? (
                       <details class="member-render-chart">
                         <summary>Estimated renders by section</summary>
-                        <SectionRenderChart sections={includedSections} currentSection={included.current_section ?? null} />
+                        <SectionRenderChart sections={includedSections} currentSection={included.current_section ?? null} currentRender={included.current_render} playerStatus={included.player_status} />
                       </details>
                     ) : null}
                   </div>

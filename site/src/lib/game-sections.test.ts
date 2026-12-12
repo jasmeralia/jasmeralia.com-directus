@@ -181,6 +181,25 @@ describe("sectionProgressPercent", () => {
     expect(sectionProgressPercent(2, 3, "in_progress", true, sections)).toBe(40);
   });
 
+  it("falls back to section progress when render counts sum to zero", () => {
+    const sections: GameSection[] = [
+      { number: 1, title: "One", render_count: 0 },
+      { number: 2, title: "Two", render_count: 0 },
+    ];
+
+    expect(sectionProgressPercent(2, 2, "in_progress", false, sections)).toBe(75);
+  });
+
+  it("falls back to section progress when the current section row is missing", () => {
+    const sections: GameSection[] = [
+      { number: 1, title: "One", render_count: 100 },
+      { number: 3, title: "Three", render_count: 300 },
+    ];
+
+    expect(sectionProgressPercent(2, 2, "in_progress", false, sections)).toBe(75);
+    expect(sectionProgressPercent(2, 2, "in_progress", false, sections, 25)).toBe(75);
+  });
+
   it("uses valid current-render progress, including zero, and clamps it to the section", () => {
     const sections: GameSection[] = [
       { number: 1, title: "One", render_count: 100 },

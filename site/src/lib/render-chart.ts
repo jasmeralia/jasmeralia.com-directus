@@ -1,0 +1,42 @@
+import type { GameSection } from "./game-sections";
+
+export type RenderChartPoint = {
+  title: string;
+  number: number;
+  count: number | null;
+  isCurrent: boolean;
+  currentPosition: number | null;
+  markerCount: number;
+};
+
+export const buildRenderChartPoints = (
+  sections: GameSection[] | null | undefined,
+  currentSection: number | null,
+  currentRender: number | null | undefined,
+  playerStatus: string | null = null,
+): RenderChartPoint[] => (sections ?? [])
+  .flatMap((section) => {
+    const count = Number.isInteger(section.render_count) && (section.render_count ?? -1) >= 0
+      ? section.render_count as number
+      : null;
+    const isCurrent = playerStatus !== "completed" && section.number === currentSection;
+    const canShowRecordedPosition = isCurrent
+      && playerStatus !== "waiting_for_update"
+      && Number.isInteger(currentRender)
+      && (currentRender ?? -1) >= 0;
+
+    const currentPosition = canShowRecordedPosition
+      ? currentRender!
+      : null;
+
+    if (count === null && currentPosition === null) return [];
+
+    return {
+      title: section.title,
+      number: section.number,
+      count,
+      isCurrent,
+      currentPosition,
+      markerCount: currentPosition ?? count ?? 0,
+    };
+  });
