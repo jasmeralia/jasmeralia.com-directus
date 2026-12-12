@@ -1,21 +1,21 @@
 ---
 import type { GameSection } from "../lib/game-sections";
+import { buildRenderChartPoints } from "../lib/render-chart";
 
 interface Props {
   sections: GameSection[];
   currentSection?: number | null;
+  currentRender?: number | null;
   playerStatus?: string | null;
 }
 
-const { sections, currentSection = null, playerStatus = null } = Astro.props;
-const points = sections
-  .filter((section) => Number.isInteger(section.render_count) && (section.render_count ?? -1) >= 0)
-  .map((section) => ({
-    title: section.title,
-    number: section.number,
-    count: section.render_count as number,
-    isCurrent: playerStatus !== "completed" && section.number === currentSection,
-  }));
+const {
+  sections,
+  currentSection = null,
+  currentRender = null,
+  playerStatus = null,
+} = Astro.props;
+const points = buildRenderChartPoints(sections, currentSection, currentRender, playerStatus);
 
 const margin = { top: 22, right: 24, bottom: 132, left: 54 };
 const step = 88;
@@ -23,24 +23,31 @@ const width = Math.max(620, margin.left + margin.right + step * (points.length -
 const height = 300;
 const plotWidth = width - margin.left - margin.right;
 const plotHeight = height - margin.top - margin.bottom;
-const maxCount = Math.max(...points.map((point) => point.count), 1);
+const maxCount = Math.max(...points.map((point) => Math.max(point.count ?? 0, point.markerCount)), 1);
 const tickStep = Math.max(1, Math.ceil(maxCount / 4));
 const topTick = tickStep * 4;
 const x = (index: number) => margin.left + (points.length === 1 ? plotWidth / 2 : plotWidth * index / (points.length - 1));
 const y = (count: number) => margin.top + plotHeight - (count / topTick) * plotHeight;
-const line = points.map((point, index) => `${index === 0 ? "M" : "L"} ${x(index)} ${y(point.count)}`).join(" ");
+const line = points.flatMap((point, index) => point.count === null
+  ? []
+  : [`${index === 0 || points[index - 1]?.count === null ? "M" : "L"} ${x(index)} ${y(point.count)}`]).join(" ");
 const ticks = Array.from({ length: 5 }, (_, index) => tickStep * index);
-const chartLabel = `Render count by section: ${points.map((point) => `${point.title}, ${point.count} renders${point.isCurrent ? ", current section" : ""}`).join("; ")}`;
+const chartLabel = `Estimated renders by section: ${points.map((point) => point.currentPosition !== null
+  ? `${point.title}, ${point.count === null ? "section estimate unavailable" : `estimated ${point.count} renders`}, recorded position ${point.currentPosition} renders`
+  : `${point.title}, ${point.count === null ? "section estimate unavailable" : `${point.count} estimated renders`}${point.isCurrent ? ", current section" : ""}`).join("; ")}`;
 const hasCurrentPoint = points.some((point) => point.isCurrent);
 const tooltipText = (point: (typeof points)[number]) =>
-  `${point.title}: ${point.count} renders${point.isCurrent ? " (current section)" : ""}`;
+  point.currentPosition !== null
+    ? `${point.title}: ${point.count === null ? "section total estimate unavailable" : `estimated section total ${point.count} renders`}; current position ${point.currentPosition} renders`
+    : `${point.title}: ${point.count === null ? "section total estimate unavailable" : `${point.count} estimated renders`}${point.isCurrent ? " (current section)" : ""}`;
+const hasRecordedPosition = points.some((point) => point.currentPosition !== null);
 ---
 
 {points.length >= 2 ? (
 <figure class="render-chart">
   <figcaption>Estimated renders by section</figcaption>
   {hasCurrentPoint ? (
-    <div class="render-chart-legend"><span class="chart-legend-current" aria-hidden="true"></span>Current section</div>
+    <div class="render-chart-legend"><span class="chart-legend-current" aria-hidden="true"></span>{hasRecordedPosition ? "Recorded render position" : "Current section"}</div>
   ) : null}
   <div class="render-chart-scroll" tabindex="0" aria-label="Scrollable render count chart">
     <svg
@@ -75,9 +82,10 @@ const tooltipText = (point: (typeof points)[number]) =>
               aria-label={`Show tooltip: ${tooltipText(point)}`}
               aria-expanded="false"
             >
-              <circle cx={x(index)} cy={y(point.count)} r="14" fill="transparent" />
+              {point.count !== null ? <circle cx={x(index)} cy={y(point.count)} r="4" class="chart-point" /> : null}
+              <circle cx={x(index)} cy={y(point.markerCount)} r="14" fill="transparent" />
               <polygon
-                points={`${x(index)},${y(point.count) - 7} ${x(index) + 7},${y(point.count)} ${x(index)},${y(point.count) + 7} ${x(index) - 7},${y(point.count)}`}
+                points={`${x(index)},${y(point.markerCount) - 7} ${x(index) + 7},${y(point.markerCount)} ${x(index)},${y(point.markerCount) + 7} ${x(index) - 7},${y(point.markerCount)}`}
                 class="chart-point chart-point-current"
               />
               <title>{tooltipText(point)}</title>
@@ -92,8 +100,8 @@ const tooltipText = (point: (typeof points)[number]) =>
               aria-label={`Show tooltip: ${tooltipText(point)}`}
               aria-expanded="false"
             >
-              <circle cx={x(index)} cy={y(point.count)} r="14" fill="transparent" />
-              <circle cx={x(index)} cy={y(point.count)} r="4" class="chart-point" />
+              <circle cx={x(index)} cy={y(point.markerCount)} r="14" fill="transparent" />
+              {point.count !== null ? <circle cx={x(index)} cy={y(point.count)} r="4" class="chart-point" /> : null}
               <title>{tooltipText(point)}</title>
             </g>
           )}
