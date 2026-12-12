@@ -16,8 +16,9 @@ export const buildRenderChartPoints = (
   playerStatus: string | null = null,
 ): RenderChartPoint[] => (sections ?? [])
   .flatMap((section) => {
-    const count = Number.isInteger(section.render_count) && (section.render_count ?? -1) >= 0
-      ? section.render_count as number
+    const renderCount = section.render_count;
+    const count = typeof renderCount === "number" && Number.isInteger(renderCount) && renderCount >= 0
+      ? renderCount
       : null;
     const isCurrent = playerStatus !== "completed" && section.number === currentSection;
     const canShowRecordedPosition = isCurrent

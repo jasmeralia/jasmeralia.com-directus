@@ -89,4 +89,16 @@ describe("buildRenderChartPoints", () => {
     ], 2, null, "in_progress");
     expect(unrecorded).toHaveLength(1);
   });
+
+  it("omits negative render-count estimates", () => {
+    expect(buildRenderChartPoints([
+      { number: 1, title: "Invalid estimate", render_count: -1 },
+      { number: 2, title: "Fractional estimate", render_count: 1.5 },
+      ...sections,
+    ], 3, null, "in_progress").map((point) => point.title)).toEqual([
+      "Opening",
+      "Current episode",
+      "Finale",
+    ]);
+  });
 });
