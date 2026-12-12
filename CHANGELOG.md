@@ -1,5 +1,8 @@
 # Changelog
 
+## [1.0.329] - 2026-12-12
+- Progress charts: move the recorded-position diamond through the current section toward the next section according to the recorded render fraction.
+
 ## [1.0.328] - 2026-12-11
 - Progress charts: place the current-position diamond at the recorded render count without capping it to the estimate, keep estimated section totals visible, and fall back to the section estimate when no render position is recorded.
 
