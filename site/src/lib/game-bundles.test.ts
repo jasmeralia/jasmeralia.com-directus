@@ -4,6 +4,7 @@ import bundleMembersFixture from "../test/fixtures/bundle-members.json";
 import {
   bundleProgressSummary,
   effectiveSectionStyle,
+  gameHasRenderCounts,
   isLinearSectionDataPresentWithoutCurrentSection,
   isLinearCurrentlyCompleteBeforeLastSection,
   hasBundleMembers,
@@ -25,6 +26,36 @@ const member = (
   slug: `member-${id}`,
   title: `Member ${id}`,
   ...overrides,
+});
+
+describe("gameHasRenderCounts", () => {
+  it("detects valid render counts on direct game sections", () => {
+    expect(gameHasRenderCounts({ sections: [{ number: 1, title: "One", render_count: 0 }] })).toBe(true);
+  });
+
+  it("returns false when direct sections have no valid render counts", () => {
+    expect(gameHasRenderCounts(null)).toBe(false);
+    expect(gameHasRenderCounts({ sections: [
+      { number: 1, title: "No count" },
+      { number: 2, title: "Null count", render_count: null },
+      { number: 3, title: "Negative count", render_count: -1 },
+      { number: 4, title: "Fractional count", render_count: 1.5 },
+    ] })).toBe(false);
+  });
+
+  it("detects render counts on omnibus member sections", () => {
+    expect(gameHasRenderCounts({ bundle_members: [
+      member(1, { sections: null }),
+      member(2, { sections: [{ number: 1, title: "Episode 1", render_count: 42 }] }),
+    ] })).toBe(true);
+  });
+
+  it("checks omnibus members instead of parent sections", () => {
+    expect(gameHasRenderCounts({
+      sections: [{ number: 1, title: "Parent section", render_count: 42 }],
+      bundle_members: [member(1, { sections: [] })],
+    })).toBe(false);
+  });
 });
 
 describe("bundle member helpers", () => {
