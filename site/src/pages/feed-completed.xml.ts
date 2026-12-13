@@ -1,9 +1,9 @@
 import type { APIRoute } from "astro";
 
-import { buildFeedEntries, renderFeedXml } from "../lib/feed-builder";
+import { buildCompletedFeedEntries, renderFeedXml } from "../lib/feed-builder";
 
 export const GET: APIRoute = async () => {
-  const entries = (await buildFeedEntries()).filter((entry) => entry.completed);
+  const entries = await buildCompletedFeedEntries();
   const xml = renderFeedXml(entries, {
     title: "Jasmeralia Feed (Completed Games)",
     description: "Feed of games marked completed.",

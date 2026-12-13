@@ -806,7 +806,7 @@ function buildBundleMemberEntry(
 
 // ─── main handler ─────────────────────────────────────────────────────────────
 
-export async function buildSourceEntries(): Promise<SourceEntry[]> {
+export async function buildSourceEntries(options: { completedOnly?: boolean } = {}): Promise<SourceEntry[]> {
   // 1. Fetch all revision/activity streams + move log in parallel
   const [
     allGameRevs,
@@ -839,6 +839,12 @@ export async function buildSourceEntries(): Promise<SourceEntry[]> {
   ]);
   const gameRevisions = reconstructRevisionSnapshots(allGameRevs, { ignoreUnanchoredTitleDeltas: true });
   const memberRevisions = reconstructRevisionSnapshots(allBundleMemberRevs, { ignoreUnanchoredTitleDeltas: true });
+  const completedGameItems = new Set(gameRevisions
+    .filter((revision) => revision.delta?.player_status === "completed")
+    .map((revision) => String(revision.item)));
+  const completedMemberItems = new Set(memberRevisions
+    .filter((revision) => revision.delta?.player_status === "completed")
+    .map((revision) => String(revision.item)));
   // Keep the existing 100-revision window unchanged for ordinary game events,
   // while allowing a separate recent window for Steam synopsis announcements.
   // This preserves already-published legacy GUIDs during bulk synopsis writes.
@@ -881,25 +887,31 @@ export async function buildSourceEntries(): Promise<SourceEntry[]> {
 
   // Silent progress-only writes remain in the reconstructed streams for sparse
   // snapshot lookup, but don't consume the visible event windows.
-  const standardWindowCandidates = standardGameRevs.filter((revision) => {
+  const standardWindowCandidates = (options.completedOnly
+    ? gameRevisions.filter((revision) => completedGameItems.has(String(revision.item)))
+    : standardGameRevs).filter((revision) => {
     if (isCreateRevision(revision, false)) return true;
     const gameId = Number(revision.item);
     return !isSilentCurrentRenderNoOp(
       feedDelta(revision.delta), gamePrevMap[revision.id] ?? null, revision.data ?? null,
       directGameSections(gameSectionsMap[gameId]),
     );
-  }).sort((left, right) => right.id - left.id).slice(0, LIMIT_GAMES);
+  }).sort((left, right) => right.id - left.id);
+  if (!options.completedOnly) standardWindowCandidates.splice(LIMIT_GAMES);
   const selectedStandardIds = new Set(standardWindowCandidates.map(({ id }) => id));
   const gameRevs = [...standardWindowCandidates, ...synopsisRevs.filter(({ id }) => !selectedStandardIds.has(id))]
     .sort((left, right) => right.id - left.id);
-  const bundleMemberWindowCandidates = bundleMemberRevs.filter((revision) =>
+  const bundleMemberWindowCandidates = (options.completedOnly
+    ? bundleMemberRevs.filter((revision) => completedMemberItems.has(String(revision.item)))
+    : bundleMemberRevs).filter((revision) =>
     isCreateRevision(revision, false) || !isSilentCurrentRenderNoOp(
       bundleDelta(revision.delta ?? null),
       bundleDelta(bundleMemberPrevMap[revision.id] ?? null),
       revision.data ?? null,
       bundleMemberSectionsMap[Number(revision.item)] ?? null,
     )
-  ).sort((left, right) => right.id - left.id).slice(0, LIMIT_BUNDLE_MEMBERS);
+  ).sort((left, right) => right.id - left.id);
+  if (!options.completedOnly) bundleMemberWindowCandidates.splice(LIMIT_BUNDLE_MEMBERS);
 
   // Revisions may carry parent relations; use those where present to seed the
   // batch lookups, then fill gaps from live section rows after fetching them.
@@ -1298,7 +1310,7 @@ export async function buildSourceEntries(): Promise<SourceEntry[]> {
     || eventOrder(b) - eventOrder(a)
     || a.guid.localeCompare(b.guid));
   const seen  = new Set<string>();
-  const top   = consolidated.filter((e) => {
+  const top   = consolidated.filter((e) => !options.completedOnly || e.completed).filter((e) => {
     if (seen.has(e.guid)) return false;
     seen.add(e.guid);
     return true;
@@ -1310,6 +1322,17 @@ export async function buildSourceEntries(): Promise<SourceEntry[]> {
 
 export async function buildFeedEntries(): Promise<FeedEntry[]> {
   const entries = await buildSourceEntries();
+  return toFeedEntries(entries);
+}
+
+export async function buildCompletedFeedEntries(): Promise<FeedEntry[]> {
+  // Build from the complete game and bundle-member revision histories, then
+  // select completion transitions before applying the completed feed's own cap.
+  // This keeps unrelated recent feed activity from evicting older completions.
+  return toFeedEntries(await buildSourceEntries({ completedOnly: true }));
+}
+
+function toFeedEntries(entries: SourceEntry[]): FeedEntry[] {
   return entries.map(({ title, link, description, pubDate, imageUrl, guid, nsfw, completed }) => ({
     title,
     link,
