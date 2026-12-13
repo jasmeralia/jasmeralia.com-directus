@@ -289,6 +289,20 @@ describe("bundleProgressSummary", () => {
     });
   });
 
+  it("does not round an unfinished member away into 100 percent", () => {
+    const finished = Array.from({ length: 99 }, (_, index) => member(index + 2, { player_status: "waiting_for_update" }));
+
+    expect(bundleProgressSummary({ bundle_members: [
+      member(1, {
+        player_status: "in_progress",
+        current_section: 1,
+        current_render: 50,
+        sections: [{ number: 1, title: "One", render_count: 100 }],
+      }),
+      ...finished,
+    ] })?.percent).toBe(99);
+  });
+
   it("uses consistent up-to-date totals for waiting and mixed bundles", () => {
     expect(bundleProgressSummary({ bundle_members: [
       member(1, { player_status: "waiting_for_update" }),

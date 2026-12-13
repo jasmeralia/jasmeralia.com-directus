@@ -12,7 +12,7 @@ import {
   sectionProgressSummary,
 } from "../../lib/game-sections";
 import { isGameNsfw } from "../../lib/nsfw";
-import { directGameSections, orderedSections } from "../../lib/game-sections";
+import { directGameSections, hasSectionRenderCounts, orderedSections } from "../../lib/game-sections";
 import SectionRenderChart from "../../components/SectionRenderChart.astro";
 
 export async function getStaticPaths() {
@@ -93,12 +93,9 @@ const members = await directusFetchItems("franchise_games", {
 const games = (members ?? [])
   .filter((m) => m?.game_id?.slug)
   .sort((a, b) => (a.sort ?? 0) - (b.sort ?? 0));
-const hasEstimatedRenderChart = (sections) => sections.filter((section) =>
-  Number.isInteger(section.render_count) && (section.render_count ?? -1) >= 0,
-).length >= 2;
 const gameHasRenderChart = (game) =>
-  game.section_style !== "nonlinear" && hasEstimatedRenderChart(directGameSections(game.sections));
-const bundleMemberHasRenderChart = (member) => hasEstimatedRenderChart(orderedSections(member.sections));
+  game.section_style !== "nonlinear" && hasSectionRenderCounts(directGameSections(game.sections));
+const bundleMemberHasRenderChart = (member) => hasSectionRenderCounts(member.sections);
 const hasAnyRenderCharts = games.some(({ game_id: game }) =>
   gameHasRenderChart(game) || orderedBundleMembers(game.bundle_members).some(bundleMemberHasRenderChart),
 );
@@ -243,7 +240,7 @@ const description = plainTextExcerpt(franchise.description)
                 {hasGameRenderChart ? (
                   <details class="member-render-chart">
                     <summary>Estimated renders by section</summary>
-                    <SectionRenderChart sections={gameSections} currentSection={game.current_section ?? null} currentRender={game.current_render} playerStatus={game.player_status} />
+                    <SectionRenderChart sections={gameSections} currentSection={game.current_section ?? null} currentRender={game.current_render} playerStatus={game.player_status} noun={game.section_noun} />
                   </details>
                 ) : null}
                 {member.notes ? <div class="game-note">{member.notes}</div> : null}
@@ -320,7 +317,7 @@ const description = plainTextExcerpt(franchise.description)
                     {hasMemberRenderChart ? (
                       <details class="member-render-chart">
                         <summary>Estimated renders by section</summary>
-                        <SectionRenderChart sections={includedSections} currentSection={included.current_section ?? null} currentRender={included.current_render} playerStatus={included.player_status} />
+                        <SectionRenderChart sections={includedSections} currentSection={included.current_section ?? null} currentRender={included.current_render} playerStatus={included.player_status} noun={included.section_noun} />
                       </details>
                     ) : null}
                   </div>

@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.0.330] - 2026-12-12
+- Render charts: add an explicit "End of content" point after the final section, with a flag post, so the current position and the end of available content are distinct.
+- Render charts: completed and Waiting for Update games now put the diamond on the end point; finishing the final section does the same.
+- Render charts: draw a hollow diamond when the position within the current section is not recorded or cannot be placed to scale.
+- Render charts: tooltips now work on tablets and phones - tap a point or anywhere in its column, drag along a chart that fits, and tap again or outside to close. Keyboard and mouse access are kept.
+- Render charts: stay visible with a single section or a single estimate, keep sections without an estimate as "?" placeholders, and narrow to fit small screens where possible.
+- Progress: unfinished linear progress is capped at 99% so rounding or an unfinished final section never reads as 100%.
+
 ## [1.0.329] - 2026-12-12
 - Progress charts: move the recorded-position diamond through the current section toward the next section according to the recorded render fraction.
 

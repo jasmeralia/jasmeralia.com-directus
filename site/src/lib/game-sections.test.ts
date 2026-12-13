@@ -4,6 +4,7 @@ import {
   directGameSections,
   directGameSectionsByPosition,
   groupSectionsByCategory,
+  hasReachedFinalSectionEnd,
   isSectionCategoryComplete,
   isSectionComplete,
   matchesSectionRowFilter,
@@ -160,6 +161,48 @@ describe("sectionProgressPercent", () => {
     expect(sectionProgressPercent(-1, 10, "in_progress")).toBe(0);
     expect(sectionProgressPercent(0, 10, "in_progress")).toBe(0);
     expect(sectionProgressPercent(5, 2, "in_progress")).toBe(100);
+  });
+
+  it("never reads as 100 while progress is unfinished", () => {
+    const sections: GameSection[] = [
+      { number: 1, title: "One", render_count: 5000 },
+      { number: 2, title: "Two", render_count: 1000 },
+    ];
+
+    // Rounds to 100 without the cap.
+    expect(sectionProgressPercent(2, 2, "in_progress", false, sections, 999)).toBe(99);
+    // The section-count upper bound reaches 100 on the final section.
+    expect(sectionProgressPercent(2, 2, "did_not_finish", false, sections)).toBe(99);
+    expect(sectionProgressPercent(2, 2, "did_not_finish")).toBe(99);
+    expect(sectionProgressPercent(2, 2, "not_started")).toBe(99);
+    expect(sectionProgressPercent(2, 2, "plan_to_play")).toBe(99);
+  });
+
+  it("reads as 100 once the final section is finished", () => {
+    const sections: GameSection[] = [
+      { number: 1, title: "One", render_count: 100 },
+      { number: 2, title: "Two", render_count: 100 },
+    ];
+
+    expect(sectionProgressPercent(2, 2, "in_progress", false, sections, 100)).toBe(100);
+    expect(sectionProgressPercent(2, 2, "in_progress", true, sections)).toBe(100);
+    expect(sectionProgressPercent(2, 2, "did_not_finish", true)).toBe(100);
+  });
+
+  it("detects the end of the final section only", () => {
+    const sections: GameSection[] = [
+      { number: 2, title: "Two", render_count: 100 },
+      { number: 1, title: "One", render_count: 100 },
+    ];
+
+    expect(hasReachedFinalSectionEnd(sections, 2, 100)).toBe(true);
+    expect(hasReachedFinalSectionEnd(sections, 2, 99)).toBe(false);
+    expect(hasReachedFinalSectionEnd(sections, 2, null)).toBe(false);
+    expect(hasReachedFinalSectionEnd(sections, 1, 100)).toBe(false);
+    expect(hasReachedFinalSectionEnd([{ number: 1, title: "One" }], 1, 100)).toBe(false);
+    expect(hasReachedFinalSectionEnd([{ number: 1, title: "One", render_count: 0 }], 1, 0)).toBe(false);
+    expect(hasReachedFinalSectionEnd([{ number: 1, title: "One", completed: true }], 1, null)).toBe(true);
+    expect(hasReachedFinalSectionEnd(null, 1, 100)).toBe(false);
   });
 
   it("gives full credit for the current section when it is itself marked completed", () => {
