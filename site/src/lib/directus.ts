@@ -32,8 +32,13 @@ export function isGameNsfw(game: {
   nsfw?: boolean | null;
   genres?: { genres_id?: { nsfw?: boolean | null } | null }[] | null;
 }): boolean {
-  return game.nsfw === true ||
-    (game.genres ?? []).some((genre) => genre?.genres_id?.nsfw === true);
+  if (game.nsfw === true) return true;
+  if (game.genres == null) return false;
+  // Treat malformed relation data conservatively. Directus can return an
+  // unexpected shape for legacy rows; it must not crash prerendering or
+  // accidentally expose a game as SFW.
+  if (!Array.isArray(game.genres)) return true;
+  return game.genres.some((genre) => genre?.genres_id?.nsfw === true);
 }
 
 export function isFamilySharingDisabled(game: { family_sharing?: boolean | null; links?: GameLink[] | null }): boolean {
