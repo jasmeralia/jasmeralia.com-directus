@@ -34,6 +34,13 @@ const markerX = (index: number) => {
   if (!point || !nextPoint || point.progressFraction === null) return x(index);
   return x(index) + (x(index + 1) - x(index)) * point.progressFraction;
 };
+const markerY = (index: number) => {
+  const point = points[index];
+  const nextPoint = points[index + 1];
+  if (!point || point.count === null) return y(point?.markerCount ?? 0);
+  if (!nextPoint || nextPoint.count === null || point.progressFraction === null) return y(point.count);
+  return y(point.count) + (y(nextPoint.count) - y(point.count)) * point.progressFraction;
+};
 const line = points.flatMap((point, index) => point.count === null
   ? []
   : [`${index === 0 || points[index - 1]?.count === null ? "M" : "L"} ${x(index)} ${y(point.count)}`]).join(" ");
@@ -89,9 +96,9 @@ const hasRecordedPosition = points.some((point) => point.currentPosition !== nul
               aria-expanded="false"
             >
               {point.count !== null ? <circle cx={x(index)} cy={y(point.count)} r="4" class="chart-point" /> : null}
-              <circle cx={markerX(index)} cy={y(point.markerCount)} r="14" fill="transparent" />
+              <circle cx={markerX(index)} cy={markerY(index)} r="14" fill="transparent" />
               <polygon
-                points={`${markerX(index)},${y(point.markerCount) - 7} ${markerX(index) + 7},${y(point.markerCount)} ${markerX(index)},${y(point.markerCount) + 7} ${markerX(index) - 7},${y(point.markerCount)}`}
+                points={`${markerX(index)},${markerY(index) - 7} ${markerX(index) + 7},${markerY(index)} ${markerX(index)},${markerY(index) + 7} ${markerX(index) - 7},${markerY(index)}`}
                 class="chart-point chart-point-current"
               />
               <title>{tooltipText(point)}</title>
