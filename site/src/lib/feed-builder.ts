@@ -1370,7 +1370,7 @@ export async function buildCompletedFeedEntries(): Promise<FeedEntry[]> {
     }];
   });
   return [...gameEntries, ...memberEntries].sort((left, right) => right.pubDate.getTime() - left.pubDate.getTime()
-    || left.title.localeCompare(right.title));
+    || left.title.localeCompare(right.title)).slice(0, LIMIT_FEED_ENTRIES);
 }
 
 async function fetchCurrentCompletedItems(collection: string, fields: string): Promise<DirectusRecord[]> {
