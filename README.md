@@ -21,3 +21,4 @@ agents/scripts that connect from the LAN.
 ## Notes
 - Directus is private (not exposed publicly).
 - Static site is built in the builder container and published to S3/CloudFront.
+- `/feed-completed.xml` is built from the game and bundle-member completion history independently of the main feed's recent-entry window.
