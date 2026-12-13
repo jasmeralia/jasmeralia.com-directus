@@ -203,9 +203,12 @@ export const bundleProgressSummary = (
       if (member.player_status === "not_started" || member.player_status === "plan_to_play") return 0;
       return sectionProgressSummary(member, { nested: true })?.percent ?? null;
     });
-    const percent = knownPercents.every((value): value is number => value !== null)
-      ? Math.round(knownPercents.reduce((sum, value) => sum + value, 0) / members.length)
-      : Math.round((upToDate / members.length) * 100);
+    let percent = Math.round((upToDate / members.length) * 100);
+    if (knownPercents.every((value): value is number => value !== null)) {
+      const average = Math.round(knownPercents.reduce((sum, value) => sum + value, 0) / members.length);
+      // One unfinished member must not be rounded away into 100%.
+      percent = knownPercents.every((value) => value === 100) ? average : Math.min(average, 99);
+    }
     return {
       label,
       title: label,

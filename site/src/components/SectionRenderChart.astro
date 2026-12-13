@@ -1,218 +1,265 @@
 ---
 import type { GameSection } from "../lib/game-sections";
-import { buildRenderChartPoints } from "../lib/render-chart";
+import { buildRenderChartModel, chartWidth, layoutRenderChart } from "../lib/render-chart";
 
 interface Props {
   sections: GameSection[];
   currentSection?: number | null;
   currentRender?: number | null;
   playerStatus?: string | null;
+  noun?: string | null;
 }
 
-const {
-  sections,
-  currentSection = null,
-  currentRender = null,
-  playerStatus = null,
-} = Astro.props;
-const points = buildRenderChartPoints(sections, currentSection, currentRender, playerStatus);
+const { sections, currentSection, currentRender, playerStatus, noun } = Astro.props;
+const model = buildRenderChartModel(sections, { currentSection, currentRender, playerStatus, noun });
+const layout = model ? layoutRenderChart(model, chartWidth(model)) : null;
 
-const margin = { top: 22, right: 24, bottom: 132, left: 54 };
-const step = 88;
-const width = Math.max(620, margin.left + margin.right + step * (points.length - 1));
-const height = 300;
-const plotWidth = width - margin.left - margin.right;
-const plotHeight = height - margin.top - margin.bottom;
-const maxCount = Math.max(...points.map((point) => Math.max(point.count ?? 0, point.markerCount)), 1);
-const tickStep = Math.max(1, Math.ceil(maxCount / 4));
-const topTick = tickStep * 4;
-const x = (index: number) => margin.left + (points.length === 1 ? plotWidth / 2 : plotWidth * index / (points.length - 1));
-const y = (count: number) => margin.top + plotHeight - (count / topTick) * plotHeight;
-const markerX = (index: number) => {
-  const point = points[index];
-  const nextPoint = points[index + 1];
-  if (!point || !nextPoint || point.progressFraction === null) return x(index);
-  return x(index) + (x(index + 1) - x(index)) * point.progressFraction;
-};
-const markerY = (index: number) => {
-  const point = points[index];
-  const nextPoint = points[index + 1];
-  if (!point || point.count === null) return y(point?.markerCount ?? 0);
-  if (!nextPoint || nextPoint.count === null || point.progressFraction === null) return y(point.count);
-  return y(point.count) + (y(nextPoint.count) - y(point.count)) * point.progressFraction;
-};
-const line = points.flatMap((point, index) => point.count === null
-  ? []
-  : [`${index === 0 || points[index - 1]?.count === null ? "M" : "L"} ${x(index)} ${y(point.count)}`]).join(" ");
-const ticks = Array.from({ length: 5 }, (_, index) => tickStep * index);
-const chartLabel = `Estimated renders by section: ${points.map((point) => point.currentPosition !== null
-  ? `${point.title}, ${point.count === null ? "section estimate unavailable" : `estimated ${point.count} renders`}, recorded position ${point.currentPosition} renders`
-  : `${point.title}, ${point.count === null ? "section estimate unavailable" : `${point.count} estimated renders`}${point.isCurrent ? ", current section" : ""}`).join("; ")}`;
-const hasCurrentPoint = points.some((point) => point.isCurrent);
-const tooltipText = (point: (typeof points)[number]) =>
-  point.currentPosition !== null
-    ? `${point.title}: ${point.count === null ? "section total estimate unavailable" : `estimated section total ${point.count} renders`}; current position ${point.currentPosition} renders`
-    : `${point.title}: ${point.count === null ? "section total estimate unavailable" : `${point.count} estimated renders`}${point.isCurrent ? " (current section)" : ""}`;
-const hasRecordedPosition = points.some((point) => point.currentPosition !== null);
+let markerLegend: { label: string; solid: boolean } | null = null;
+if (model?.marker?.kind === "end") {
+  markerLegend = { label: "At the end", solid: true };
+} else if (model?.marker?.kind === "section") {
+  const { index, recorded, fraction } = model.marker;
+  const { title } = model.sections[index];
+  markerLegend = fraction !== null
+    ? { label: "Recorded position", solid: true }
+    : { label: `In ${title}, ${recorded === null ? "position unknown" : "not placed to scale"}`, solid: false };
+}
 ---
 
-{points.length >= 2 ? (
-<figure class="render-chart">
+{model && layout ? (
+<figure class="render-chart" data-chart={JSON.stringify(model)}>
   <figcaption>Estimated renders by section</figcaption>
-  {hasCurrentPoint ? (
-    <div class="render-chart-legend"><span class="chart-legend-current" aria-hidden="true"></span>{hasRecordedPosition ? "Recorded render position" : "Current section"}</div>
-  ) : null}
-  <div class="render-chart-scroll" tabindex="0" aria-label="Scrollable render count chart">
-    <svg
-      class="render-chart-svg"
-      viewBox={`0 0 ${width} ${height}`}
-      width={width}
-      height={height}
-      role="group"
-      aria-label={chartLabel}
-      xmlns="http://www.w3.org/2000/svg"
-    >
-      <title>Estimated renders by section</title>
-      <desc>{chartLabel}</desc>
-      {ticks.map((tick) => (
-        <g>
-          <line x1={margin.left} x2={width - margin.right} y1={y(tick)} y2={y(tick)} class="chart-grid" />
-          <text x={margin.left - 10} y={y(tick) + 4} text-anchor="end" class="chart-axis-label">{Math.round(tick)}</text>
-        </g>
-      ))}
-      <line x1={margin.left} x2={margin.left} y1={margin.top} y2={height - margin.bottom} class="chart-axis" />
-      <line x1={margin.left} x2={width - margin.right} y1={height - margin.bottom} y2={height - margin.bottom} class="chart-axis" />
-      <path d={line} class="chart-line" />
-      {points.map((point, index) => (
-        <g>
-          {point.isCurrent ? (
-            <g
-              class="chart-point-target"
-              role="button"
-              tabindex="0"
-              data-chart-point
-              data-tooltip={tooltipText(point)}
-              aria-label={`Show tooltip: ${tooltipText(point)}`}
-              aria-expanded="false"
-            >
-              {point.count !== null ? <circle cx={x(index)} cy={y(point.count)} r="4" class="chart-point" /> : null}
-              <circle cx={markerX(index)} cy={markerY(index)} r="14" fill="transparent" />
-              <polygon
-                points={`${markerX(index)},${markerY(index) - 7} ${markerX(index) + 7},${markerY(index)} ${markerX(index)},${markerY(index) + 7} ${markerX(index) - 7},${markerY(index)}`}
-                class="chart-point chart-point-current"
-              />
-              <title>{tooltipText(point)}</title>
-            </g>
-          ) : (
-            <g
-              class="chart-point-target"
-              role="button"
-              tabindex="0"
-              data-chart-point
-              data-tooltip={tooltipText(point)}
-              aria-label={`Show tooltip: ${tooltipText(point)}`}
-              aria-expanded="false"
-            >
-              <circle cx={markerX(index)} cy={y(point.markerCount)} r="14" fill="transparent" />
-              {point.count !== null ? <circle cx={x(index)} cy={y(point.count)} r="4" class="chart-point" /> : null}
-              <title>{tooltipText(point)}</title>
-            </g>
-          )}
-          <text
-            x={x(index) - 5}
-            y={height - margin.bottom + 16}
-            transform={`rotate(-48 ${x(index) - 5} ${height - margin.bottom + 16})`}
-            text-anchor="end"
-            class="chart-section-label"
-          >{point.title}</text>
-        </g>
-      ))}
-      <text x="16" y={margin.top + plotHeight / 2} transform={`rotate(-90 16 ${margin.top + plotHeight / 2})`} text-anchor="middle" class="chart-axis-title">Renders</text>
-    </svg>
+  <div class="render-chart-legend">
+    {markerLegend ? (
+      <span>
+        <svg width="16" height="16" viewBox="-9 -9 18 18" aria-hidden="true">
+          <polygon points="0,-7 7,0 0,7 -7,0" class={markerLegend.solid ? "chart-marker" : "chart-marker is-hollow"} />
+        </svg>
+        {markerLegend.label}
+      </span>
+    ) : null}
+    <span>
+      <svg width="16" height="16" viewBox="-9 -9 18 18" aria-hidden="true">
+        <circle r="7" class="chart-end-ring" />
+        <circle r="2.5" class="chart-end-dot" />
+      </svg>
+      End of available content
+    </span>
   </div>
-  <div class="chart-point-tooltip" role="status" aria-live="polite" hidden>
-    <span></span>
-    <button type="button" aria-label="Dismiss chart tooltip">Dismiss</button>
+  <div class="render-chart-plot">
+    <div class="render-chart-scroll" tabindex="0" aria-label="Scrollable render count chart">
+      <svg
+        class="render-chart-svg"
+        viewBox={`0 0 ${layout.width} ${layout.height}`}
+        width={layout.width}
+        height={layout.height}
+        role="group"
+        aria-label={layout.label}
+        xmlns="http://www.w3.org/2000/svg"
+        set:html={layout.markup}
+      />
+    </div>
+    <div class="chart-point-tooltip" role="status" aria-live="polite" hidden></div>
   </div>
 </figure>
 ) : null}
 
 <style>
-  .render-chart{margin:1.5rem 0 .25rem;padding-top:1rem;border-top:1px solid #28223a;}
+  /* contain: the chart sizes to its container, never the other way round. */
+  .render-chart{margin:1.5rem 0 .25rem;padding-top:1rem;border-top:1px solid #28223a;contain:inline-size;}
   .render-chart figcaption{margin:0 0 .65rem;color:#c9b9ff;font-size:.9rem;font-weight:600;}
-  .render-chart-legend{display:flex;align-items:center;gap:.5rem;margin:-.3rem 0 .65rem;color:#d8d0e8;font-size:.78rem;}
-  .chart-legend-current{width:.55rem;height:.55rem;display:inline-block;transform:rotate(45deg);background:#ffd166;border:1px solid #17131f;}
+  .render-chart-legend{display:flex;flex-wrap:wrap;gap:.25rem .9rem;margin:-.3rem 0 .65rem;color:#d8d0e8;font-size:.78rem;}
+  .render-chart-legend span{display:inline-flex;align-items:center;gap:.4rem;}
+  .render-chart-plot{position:relative;}
   .render-chart-scroll{overflow-x:auto;overscroll-behavior-x:contain;scrollbar-color:#55427e #17131f;}
   .render-chart-scroll:focus-visible{outline:2px solid #8c58ff;outline-offset:3px;border-radius:4px;}
-  .render-chart-svg{display:block;width:auto;min-width:620px;max-width:none;height:auto;overflow:visible;color:#c9c2d8;}
-  .chart-grid{stroke:#302a3d;stroke-width:1;}
-  .chart-axis{stroke:#746b86;stroke-width:1.2;}
-  .chart-axis-label,.chart-section-label,.chart-axis-title{fill:#c9c2d8;font-family:system-ui,Segoe UI,Roboto,Helvetica,Arial,sans-serif;font-size:12px;}
-  .chart-section-label{font-size:11px;}
-  .chart-axis-title{fill:#b9a4ff;font-size:12px;font-weight:600;}
-  .chart-line{fill:none;stroke:#a88aff;stroke-width:3;stroke-linecap:round;stroke-linejoin:round;}
-  .chart-point{fill:#c4adff;stroke:#17131f;stroke-width:2;}
-  .chart-point-current{fill:#ffd166;stroke:#fff2c4;stroke-width:2.5;}
-  .chart-point-target{cursor:pointer;outline:none;}
-  .chart-point-target:focus-visible .chart-point{filter:drop-shadow(0 0 4px #fff);}
-  .chart-point-tooltip{display:flex;align-items:center;justify-content:space-between;gap:.75rem;margin:.5rem .25rem 0;padding:.5rem .65rem;border:1px solid #55427e;border-radius:6px;background:#1b1724;color:#f2effa;font-size:.8rem;}
+  .render-chart-svg{display:block;max-width:none;color:#c9c2d8;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent;}
+  /* A chart that fits can be dragged along; one that scrolls keeps the swipe. */
+  .render-chart-scroll.is-draggable .render-chart-svg{touch-action:pan-y pinch-zoom;}
+  .render-chart :global(.chart-grid){stroke:#302a3d;stroke-width:1;}
+  .render-chart :global(.chart-axis){stroke:#746b86;stroke-width:1.2;}
+  .render-chart :global(text){font-family:system-ui,Segoe UI,Roboto,Helvetica,Arial,sans-serif;font-size:12px;fill:#c9c2d8;}
+  .render-chart :global(.chart-section-label){font-size:11px;}
+  .render-chart :global(.chart-axis-title){fill:#b9a4ff;font-weight:600;}
+  .render-chart :global(.chart-end-label){fill:#fff;font-weight:700;}
+  .render-chart :global(.chart-end-label.is-reached){fill:#ffd166;}
+  .render-chart :global(.chart-line){stroke:#a88aff;stroke-width:3;stroke-linecap:round;}
+  .render-chart :global(.chart-point){fill:#c4adff;stroke:#17131f;stroke-width:2;}
+  .render-chart :global(.chart-point-missing){fill:#111;stroke:#746b86;stroke-dasharray:3 2;}
+  /* The track to the endpoint is dashed and level: a position, not a render value. */
+  .render-chart :global(.chart-track){stroke:#8d86a0;stroke-width:3;stroke-dasharray:5 5;}
+  .render-chart :global(.chart-track.is-reached){stroke:#ffd166;stroke-dasharray:none;}
+  .render-chart :global(.chart-track-range){stroke:#ffd166;stroke-width:11;opacity:.28;}
+  .render-chart :global(.chart-track-progress){stroke:#ffd166;stroke-width:4;}
+  .render-chart :global(.chart-end-post){stroke:#fff;stroke-dasharray:2 4;opacity:.55;}
+  .render-chart :global(.chart-end-post.is-reached){stroke:#ffd166;}
+  .render-chart :global(.chart-end-flag){fill:#fff;}
+  .render-chart :global(.chart-end-flag-pole){stroke:#fff;stroke-width:2;}
+  .render-chart :global(.chart-end-flag.is-reached){fill:#ffd166;}
+  .render-chart :global(.chart-end-flag-pole.is-reached){stroke:#ffd166;}
+  .render-chart :global(.chart-end-ring){fill:#111;stroke:#fff;stroke-width:2.5;}
+  .render-chart :global(.chart-end-ring.is-reached){stroke:#ffd166;}
+  .render-chart :global(.chart-end-dot){fill:#fff;}
+  .render-chart :global(.chart-marker){fill:#ffd166;stroke:#fff2c4;stroke-width:2.5;}
+  .render-chart :global(.chart-marker.is-hollow){fill:#111;stroke:#ffd166;}
+  .render-chart :global(.chart-highlight){pointer-events:none;}
+  .render-chart :global(.chart-highlight-guide){stroke:#fff;opacity:.25;}
+  .render-chart :global(.chart-highlight-ring){fill:none;stroke:#fff;stroke-width:1.5;}
+  .render-chart :global(.chart-hit){fill:transparent;cursor:pointer;outline:none;}
+  .render-chart :global(.chart-hit:focus-visible){stroke:#8c58ff;stroke-width:2;}
+  .chart-point-tooltip{position:absolute;z-index:3;width:max-content;max-width:min(15rem,100%);box-sizing:border-box;pointer-events:none;padding:.4rem .6rem;border:1px solid #55427e;border-radius:6px;background:#1b1724;color:#f2effa;font-size:.8rem;line-height:1.35;}
   .chart-point-tooltip[hidden]{display:none;}
-  .chart-point-tooltip button{flex:none;border:1px solid #55427e;border-radius:4px;padding:.2rem .4rem;background:#25202f;color:#f2effa;font:inherit;cursor:pointer;}
-  .chart-point-tooltip button:focus-visible{outline:2px solid #8c58ff;outline-offset:2px;}
+  .chart-point-tooltip :global(strong){display:block;}
 </style>
 
 <script>
+  import {
+    chartWidth,
+    layoutRenderChart,
+    targetAt,
+    tooltipPosition,
+    type RenderChartModel,
+    type RenderChartTarget,
+  } from "../lib/render-chart";
+
   document.querySelectorAll<HTMLElement>(".render-chart").forEach((chart) => {
+    const plot = chart.querySelector<HTMLElement>(".render-chart-plot");
+    const scroller = chart.querySelector<HTMLElement>(".render-chart-scroll");
+    const svg = chart.querySelector<SVGSVGElement>(".render-chart-svg");
     const tooltip = chart.querySelector<HTMLElement>(".chart-point-tooltip");
-    const tooltipText = tooltip?.querySelector<HTMLElement>("span");
-    let activePoint: SVGElement | null = null;
+    if (!plot || !scroller || !svg || !tooltip || !chart.dataset.chart) return;
 
-    const hideTooltip = () => {
-      if (tooltip) tooltip.hidden = true;
-      if (activePoint && tooltip?.contains(document.activeElement)) activePoint.focus();
-      activePoint?.setAttribute("aria-expanded", "false");
-      activePoint = null;
+    const model = JSON.parse(chart.dataset.chart) as RenderChartModel;
+    let layout = layoutRenderChart(model, Number(svg.getAttribute("width")));
+    let active: RenderChartTarget | null = null;
+    let pressed = false;
+    // The target a touch just closed, so that finger jitter does not reopen it.
+    let dismissed: string | null = null;
+
+    const hide = () => {
+      active = null;
+      tooltip.hidden = true;
+      svg.querySelector(".chart-highlight")?.setAttribute("visibility", "hidden");
     };
 
-    const showTooltip = (point: SVGElement) => {
-      if (!tooltip || !tooltipText) return;
-      if (activePoint === point && !tooltip.hidden) {
-        hideTooltip();
+    const place = () => {
+      if (!active) return;
+      const plotBox = plot.getBoundingClientRect();
+      const svgBox = svg.getBoundingClientRect();
+      const anchor = {
+        x: svgBox.left - plotBox.left + active.anchorX,
+        y: svgBox.top - plotBox.top + active.anchorY,
+      };
+      if (anchor.x < 0 || anchor.x > plotBox.width) {
+        hide();
         return;
       }
-      activePoint?.setAttribute("aria-expanded", "false");
-      activePoint = point;
-      activePoint.setAttribute("aria-expanded", "true");
-      tooltipText.textContent = point.dataset.tooltip ?? "";
       tooltip.hidden = false;
+      // Measured at the left edge, so the current position cannot squeeze it.
+      tooltip.style.left = "0px";
+      const headerBottom = document.querySelector(".site-nav")?.getBoundingClientRect().bottom ?? 0;
+      const { left, top } = tooltipPosition(
+        anchor,
+        { width: tooltip.offsetWidth, height: tooltip.offsetHeight },
+        { width: plotBox.width, minTop: Math.max(0, headerBottom) - plotBox.top },
+      );
+      tooltip.style.left = `${left}px`;
+      tooltip.style.top = `${top}px`;
     };
 
-    chart.addEventListener("click", (event) => {
-      const target = event.target;
-      if (!(target instanceof Element)) return;
-      if (target.closest(".chart-point-tooltip button")) {
-        hideTooltip();
-        return;
+    const show = (target: RenderChartTarget) => {
+      active = target;
+      const title = document.createElement("strong");
+      title.textContent = target.title;
+      tooltip.replaceChildren(title, ...target.lines.map((text) => {
+        const row = document.createElement("div");
+        row.textContent = text;
+        return row;
+      }));
+      const highlight = svg.querySelector(".chart-highlight");
+      highlight?.setAttribute("visibility", "visible");
+      highlight?.querySelector("line")?.setAttribute("x1", String(target.anchorX));
+      highlight?.querySelector("line")?.setAttribute("x2", String(target.anchorX));
+      highlight?.querySelector("circle")?.setAttribute("cx", String(target.anchorX));
+      highlight?.querySelector("circle")?.setAttribute("cy", String(target.anchorY));
+      place();
+    };
+
+    const targetUnder = (event: PointerEvent) => {
+      const box = svg.getBoundingClientRect();
+      return targetAt(layout.targets, event.clientX - box.left, event.clientY - box.top);
+    };
+
+    const targetFor = (element: EventTarget | null) => element instanceof Element && element.matches(".chart-hit")
+      ? layout.targets[Number(element.getAttribute("data-target"))]
+      : undefined;
+
+    svg.addEventListener("pointerdown", (event) => {
+      const target = targetUnder(event);
+      pressed = true;
+      dismissed = null;
+      if (!target) {
+        hide();
+      } else if (event.pointerType !== "mouse" && active?.key === target.key) {
+        dismissed = target.key;
+        hide();
+      } else {
+        show(target);
       }
-      const point = target.closest<SVGElement>("[data-chart-point]");
-      if (point) {
-        showTooltip(point);
-      } else if (!target.closest(".chart-point-tooltip")) {
-        hideTooltip();
-      }
+    });
+    // Mouse follows on hover; touch and pen follow while dragged along the chart.
+    svg.addEventListener("pointermove", (event) => {
+      if (event.pointerType !== "mouse" && !pressed) return;
+      const target = targetUnder(event);
+      if (!target || target.key === dismissed || target.key === active?.key) return;
+      dismissed = null;
+      show(target);
+    });
+    // The browser took the gesture over to scroll the page or the chart.
+    svg.addEventListener("pointercancel", hide);
+    svg.addEventListener("pointerleave", (event) => {
+      if (event.pointerType === "mouse") hide();
+    });
+    for (const type of ["pointerup", "pointercancel"]) {
+      window.addEventListener(type, () => { pressed = false; });
+    }
+    document.addEventListener("pointerdown", (event) => {
+      if (event.target instanceof Node && !svg.contains(event.target)) hide();
     });
 
+    // Not on the SVG: focus listeners there would make it a tab stop of its own.
+    scroller.addEventListener("focusin", (event) => {
+      const target = targetFor(event.target);
+      if (target && (event.target as Element).matches(":focus-visible")) show(target);
+    });
+    scroller.addEventListener("focusout", (event) => {
+      if (!(event.relatedTarget instanceof Node && svg.contains(event.relatedTarget))) hide();
+    });
     chart.addEventListener("keydown", (event) => {
-      const target = event.target;
-      if (!(target instanceof Element)) return;
       if (event.key === "Escape") {
-        hideTooltip();
+        hide();
         return;
       }
-      if ((event.key === "Enter" || event.key === " ") && target.matches("[data-chart-point]")) {
+      const target = targetFor(event.target);
+      if (target && (event.key === "Enter" || event.key === " ")) {
         event.preventDefault();
-        showTooltip(target as SVGElement);
+        show(target);
       }
     });
+    scroller.addEventListener("scroll", place);
+
+    // Also fires when a closed <details> or a hidden tab panel is first shown.
+    new ResizeObserver(() => {
+      const available = scroller.clientWidth;
+      if (!available) return;
+      const width = chartWidth(model, available);
+      scroller.classList.toggle("is-draggable", width <= available);
+      if (width === layout.width) return;
+      hide();
+      layout = layoutRenderChart(model, width);
+      svg.setAttribute("viewBox", `0 0 ${layout.width} ${layout.height}`);
+      svg.setAttribute("width", String(layout.width));
+      svg.innerHTML = layout.markup;
+    }).observe(scroller);
   });
 </script>

@@ -1,48 +1,351 @@
-import type { GameSection } from "./game-sections";
+// Model and SVG layout for the "Estimated renders by section" chart. Everything
+// here is pure: SectionRenderChart.astro draws it at build time and its client
+// script redraws it with the same functions when the available width changes.
+import {
+  hasReachedFinalSectionEnd,
+  hasSectionRenderCounts,
+  orderedSections,
+  pluralizeNoun,
+  sectionNoun,
+  type GameSection,
+} from "./game-sections";
 
-export type RenderChartPoint = {
-  title: string;
-  number: number;
-  count: number | null;
-  isCurrent: boolean;
-  currentPosition: number | null;
-  progressFraction: number | null;
-  markerCount: number;
+export type RenderChartSection = { title: string; count: number | null };
+
+// "end": everything available has been played. "section": the current section,
+// with the recorded render position when there is one, and how far through the
+// section it is when that can be worked out.
+export type RenderChartMarker =
+  | { kind: "end" }
+  | { kind: "section"; index: number; recorded: number | null; fraction: number | null };
+
+export type RenderChartModel = {
+  noun: string;
+  sections: RenderChartSection[];
+  marker: RenderChartMarker | null;
 };
 
-export const buildRenderChartPoints = (
+export type RenderChartOptions = {
+  currentSection?: number | null;
+  currentRender?: number | null;
+  playerStatus?: string | null;
+  noun?: string | null;
+};
+
+// A tappable area in SVG coordinates, with the point its tooltip is anchored to.
+export type RenderChartTarget = {
+  key: string;
+  x0: number;
+  x1: number;
+  y0: number;
+  y1: number;
+  anchorX: number;
+  anchorY: number;
+  title: string;
+  lines: string[];
+};
+
+export type RenderChartLayout = {
+  width: number;
+  height: number;
+  markup: string;
+  label: string;
+  targets: RenderChartTarget[];
+};
+
+const END_STATUSES = new Set(["completed", "waiting_for_update"]);
+
+const isCount = (value: unknown): value is number =>
+  typeof value === "number" && Number.isInteger(value) && value >= 0;
+
+// Returns null when no section has a render estimate: such games have no chart.
+export const buildRenderChartModel = (
   sections: GameSection[] | null | undefined,
-  currentSection: number | null,
-  currentRender: number | null | undefined,
-  playerStatus: string | null = null,
-): RenderChartPoint[] => (sections ?? [])
-  .flatMap((section) => {
-    const renderCount = section.render_count;
-    const count = typeof renderCount === "number" && Number.isInteger(renderCount) && renderCount >= 0
-      ? renderCount
-      : null;
-    const isCurrent = playerStatus !== "completed" && section.number === currentSection;
-    const canShowRecordedPosition = isCurrent
-      && playerStatus !== "waiting_for_update"
-      && Number.isInteger(currentRender)
-      && (currentRender ?? -1) >= 0;
+  { currentSection = null, currentRender = null, playerStatus = null, noun = null }: RenderChartOptions = {},
+): RenderChartModel | null => {
+  if (!hasSectionRenderCounts(sections)) return null;
+  const ordered = orderedSections(sections);
 
-    const currentPosition = canShowRecordedPosition
-      ? currentRender!
-      : null;
-    const progressFraction = currentPosition !== null && count !== null && count > 0
-      ? Math.min(currentPosition / count, 1)
-      : null;
+  let marker: RenderChartMarker | null = null;
+  if (END_STATUSES.has(playerStatus ?? "") || hasReachedFinalSectionEnd(ordered, currentSection, currentRender)) {
+    marker = { kind: "end" };
+  } else {
+    const index = ordered.findIndex((section) => section.number === currentSection);
+    if (index >= 0) {
+      const recorded = isCount(currentRender) ? currentRender : null;
+      const count = ordered[index].render_count;
+      const fraction = recorded !== null && isCount(count) && count > 0
+        ? Math.min(recorded / count, 1)
+        : null;
+      marker = { kind: "section", index, recorded, fraction };
+    }
+  }
 
-    if (count === null && currentPosition === null) return [];
-
-    return {
+  return {
+    noun: sectionNoun(noun),
+    sections: ordered.map((section) => ({
       title: section.title,
-      number: section.number,
-      count,
-      isCurrent,
-      currentPosition,
-      progressFraction,
-      markerCount: currentPosition ?? count ?? 0,
+      count: isCount(section.render_count) ? section.render_count : null,
+    })),
+    marker,
+  };
+};
+
+const LEFT = 54;
+const RIGHT = 24;
+const INSET = 14;
+const TOP = 30;
+const BASE = TOP + 148;
+const HEIGHT = BASE + 132;
+const MIN_STEP = 44;
+const NATURAL_STEP = 88;
+const NATURAL_WIDTH = 620;
+
+// The chart keeps its usual width where there is room and narrows to fit a
+// smaller space. When the sections would end up closer than MIN_STEP apart, it
+// keeps the usual spacing instead and scrolls.
+export const chartWidth = (model: RenderChartModel, available = Number.POSITIVE_INFINITY): number => {
+  const fixed = LEFT + INSET + RIGHT;
+  const steps = model.sections.length;
+  const spaced = fixed + NATURAL_STEP * steps;
+  if (available < fixed + MIN_STEP * steps) return spaced;
+  return Math.min(Math.max(NATURAL_WIDTH, spaced), Math.floor(available));
+};
+
+const formatCount = (value: number): string => value.toLocaleString("en-US");
+
+const sectionLines = (model: RenderChartModel, index: number): string[] => {
+  const { marker, noun, sections } = model;
+  const { count } = sections[index];
+  const lines = [count === null ? "No render estimate" : `~${formatCount(count)} estimated renders`];
+  if (marker?.kind === "end") {
+    lines.push(index === sections.length - 1 ? "Finished" : "Played");
+  } else if (marker?.kind === "section") {
+    if (index < marker.index) lines.push("Played");
+    else if (index > marker.index) lines.push("Not reached yet");
+    else lines.push(`Current ${noun.toLowerCase()}: ${marker.recorded === null
+      ? "position not recorded"
+      : `at render ${formatCount(marker.recorded)}`}`);
+  }
+  return lines;
+};
+
+const endLines = (model: RenderChartModel): string[] => {
+  const { marker, noun, sections } = model;
+  const complete = sections.every((section) => section.count !== null);
+  const total = sections.reduce((sum, section) => sum + (section.count ?? 0), 0);
+  const sectionWord = (sections.length === 1 ? noun : pluralizeNoun(noun)).toLowerCase();
+  return [
+    complete
+      ? `~${formatCount(total)} renders in ${sections.length} ${sectionWord}`
+      : "Total unknown: an estimate is missing",
+    marker?.kind === "end" ? "Reached" : "Not reached yet",
+    `Not a ${noun.toLowerCase()}`,
+  ];
+};
+
+const positionText = (model: RenderChartModel): { title: string; lines: string[] } | null => {
+  const { marker, noun, sections } = model;
+  if (marker?.kind === "end") {
+    return {
+      title: "At the end",
+      lines: [`Finished ${sections[sections.length - 1].title}`, "All available content played"],
     };
+  }
+  if (marker?.kind !== "section" || marker.recorded === null) return null;
+  const { title, count } = sections[marker.index];
+  const remaining = count === null
+    ? `${noun} total unknown`
+    : marker.recorded <= count
+      ? `of ~${formatCount(count)} (${formatCount(count - marker.recorded)} left in this ${noun.toLowerCase()})`
+      : `above the estimate of ~${formatCount(count)}`;
+  return { title: "Current position", lines: [`${title}, render ${formatCount(marker.recorded)}`, remaining] };
+};
+
+const escapeXml = (value: string): string => value
+  .replace(/&/g, "&amp;")
+  .replace(/</g, "&lt;")
+  .replace(/>/g, "&gt;")
+  .replace(/"/g, "&quot;");
+
+const element = (tag: string, attributes: Record<string, string | number>, body = ""): string =>
+  `<${tag} ${Object.entries(attributes).map(([name, value]) => `${name}="${escapeXml(String(value))}"`).join(" ")}>${body}</${tag}>`;
+
+const line = (x1: number, y1: number, x2: number, y2: number, className: string): string =>
+  element("line", { x1, y1, x2, y2, class: className });
+
+const text = (x: number, y: number, body: string, className: string, extra: Record<string, string> = {}): string =>
+  element("text", { x, y, class: className, ...extra }, escapeXml(body));
+
+const slantedText = (x: number, y: number, body: string, className: string): string =>
+  text(x, y, body, className, { transform: `rotate(-48 ${x} ${y})`, "text-anchor": "end" });
+
+const diamond = (x: number, y: number, solid: boolean): string => element("polygon", {
+  points: `${x},${y - 8} ${x + 8},${y} ${x},${y + 8} ${x - 8},${y}`,
+  class: solid ? "chart-marker" : "chart-marker is-hollow",
+});
+
+export const layoutRenderChart = (model: RenderChartModel, width: number): RenderChartLayout => {
+  const { sections, marker } = model;
+  const steps = sections.length;
+  const last = steps - 1;
+  const right = width - RIGHT;
+  const tickStep = Math.ceil(Math.max(...sections.map((section) => section.count ?? 0), 1) / 4);
+
+  // One slot per section plus one more for the end of the available content.
+  const x = (index: number): number => LEFT + INSET + (right - LEFT - INSET) * index / steps;
+  const y = (count: number): number => BASE - (BASE - TOP) * count / (tickStep * 4);
+  // A section without an estimate sits just above the axis: it has no value.
+  const sectionY = (index: number): number => {
+    const { count } = sections[index];
+    return count === null ? BASE - 18 : y(count);
+  };
+  // Where the track from a section's point leads. It stays level across the
+  // final section (the endpoint has no render value) and next to a gap.
+  const nextY = (index: number): number =>
+    index < last && sections[index].count !== null && sections[index + 1].count !== null
+      ? sectionY(index + 1)
+      : sectionY(index);
+
+  const endX = x(steps);
+  const endY = sectionY(last);
+  const reached = marker?.kind === "end";
+  const state = reached ? " is-reached" : "";
+
+  let markup = "";
+  for (let tick = 0; tick <= 4; tick++) {
+    const tickY = y(tickStep * tick);
+    markup += line(LEFT, tickY, right, tickY, "chart-grid")
+      + text(LEFT - 10, tickY + 4, String(tickStep * tick), "chart-axis-label", { "text-anchor": "end" });
+  }
+  markup += line(LEFT, TOP, LEFT, BASE, "chart-axis") + line(LEFT, BASE, right, BASE, "chart-axis");
+  const middle = (TOP + BASE) / 2;
+  markup += text(16, middle, "Renders", "chart-axis-title", {
+    transform: `rotate(-90 16 ${middle})`,
+    "text-anchor": "middle",
   });
+
+  markup += line(endX, TOP - 4, endX, BASE, `chart-end-post${state}`)
+    + line(endX, TOP - 24, endX, TOP - 6, `chart-end-flag-pole${state}`)
+    + element("path", { d: `M${endX} ${TOP - 24} h-16 l4 5 l-4 5 h16 z`, class: `chart-end-flag${state}` });
+
+  for (let index = 0; index < last; index++) {
+    if (sections[index].count !== null && sections[index + 1].count !== null) {
+      markup += line(x(index), sectionY(index), x(index + 1), sectionY(index + 1), "chart-line");
+    }
+  }
+  markup += line(x(last), endY, endX, endY, `chart-track${state}`);
+
+  let markerX = endX;
+  let markerY = endY;
+  if (marker?.kind === "section") {
+    const { index, fraction } = marker;
+    const startX = x(index);
+    const startY = sectionY(index);
+    markerX = startX + (x(index + 1) - startX) * (fraction ?? 0);
+    markerY = startY + (nextY(index) - startY) * (fraction ?? 0);
+    markup += fraction === null
+      // Somewhere in this section: shade all of it, stopping short of the end ring.
+      ? line(startX, startY, x(index + 1) - (index === last ? 12 : 0), nextY(index), "chart-track-range")
+      : line(startX, startY, markerX, markerY, "chart-track-progress");
+  }
+
+  sections.forEach((section, index) => {
+    const pointX = x(index);
+    markup += section.count === null
+      ? element("circle", { cx: pointX, cy: sectionY(index), r: 9, class: "chart-point-missing" })
+        + text(pointX, sectionY(index) + 4, "?", "chart-missing-text", { "text-anchor": "middle" })
+      : element("circle", { cx: pointX, cy: sectionY(index), r: 4, class: "chart-point" });
+    markup += slantedText(pointX - 5, BASE + 16, section.title, "chart-section-label");
+  });
+  markup += slantedText(endX - 5, BASE + 16, "End of content", `chart-end-label${state}`);
+
+  markup += element("circle", { cx: endX, cy: endY, r: 12, class: `chart-end-ring${state}` });
+  if (!reached) markup += element("circle", { cx: endX, cy: endY, r: 4, class: "chart-end-dot" });
+  if (marker) markup += diamond(markerX, markerY, reached || (marker.kind === "section" && marker.fraction !== null));
+
+  // Full-height columns, split halfway between neighbouring points.
+  const cut = (index: number): number => (x(index) + x(index + 1)) / 2;
+  const column = { y0: 0, y1: HEIGHT };
+  const targets: RenderChartTarget[] = sections.map((section, index) => ({
+    key: `section-${index}`,
+    x0: index === 0 ? LEFT : cut(index - 1),
+    x1: cut(index),
+    ...column,
+    anchorX: x(index),
+    anchorY: sectionY(index),
+    title: section.title,
+    lines: sectionLines(model, index),
+  }));
+  targets.push({
+    key: "end",
+    x0: cut(last),
+    x1: width,
+    ...column,
+    anchorX: endX,
+    anchorY: endY,
+    title: "End of available content",
+    lines: endLines(model),
+  });
+  // Last, so that it wins over the columns underneath it.
+  const position = positionText(model);
+  if (position) {
+    targets.push({
+      key: "position",
+      x0: markerX - 22,
+      x1: markerX + 22,
+      y0: markerY - 22,
+      y1: markerY + 22,
+      anchorX: markerX,
+      anchorY: markerY,
+      ...position,
+    });
+  }
+
+  markup += element("g", { class: "chart-highlight", visibility: "hidden" },
+    line(0, 0, 0, BASE, "chart-highlight-guide")
+    + element("circle", { cx: 0, cy: 0, r: 15, class: "chart-highlight-ring" }));
+  markup += targets.map((target, index) => element("rect", {
+    x: target.x0,
+    y: target.y0,
+    width: Math.max(target.x1 - target.x0, 1),
+    height: target.y1 - target.y0,
+    class: "chart-hit",
+    tabindex: 0,
+    role: "button",
+    "data-target": index,
+    "aria-label": `${target.title}: ${target.lines.join(", ")}`,
+  })).join("");
+
+  const label = `Estimated renders by section: ${targets
+    .filter((target) => target.key !== "position")
+    .map((target) => `${target.title}, ${target.lines.join(", ")}`)
+    .join("; ")}`;
+
+  return { width, height: HEIGHT, markup, label, targets };
+};
+
+export const targetAt = (
+  targets: RenderChartTarget[],
+  x: number,
+  y: number,
+): RenderChartTarget | null => targets
+  .slice()
+  .reverse()
+  .find((target) => x >= target.x0 && x <= target.x1 && y >= target.y0 && y <= target.y1) ?? null;
+
+const TOOLTIP_GAP = 18;
+
+// Centred above the point, kept inside the chart's width; below the point when
+// there is no room above (top of the chart, or under the sticky site header).
+export const tooltipPosition = (
+  anchor: { x: number; y: number },
+  tooltip: { width: number; height: number },
+  bounds: { width: number; minTop: number },
+): { left: number; top: number } => {
+  const above = anchor.y - tooltip.height - TOOLTIP_GAP;
+  return {
+    left: Math.max(0, Math.min(anchor.x - tooltip.width / 2, bounds.width - tooltip.width)),
+    top: above >= bounds.minTop ? above : Math.max(anchor.y + TOOLTIP_GAP, bounds.minTop),
+  };
+};

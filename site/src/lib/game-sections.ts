@@ -125,6 +125,21 @@ export const groupSectionsByCategory = (
 };
 
 const HALF_CREDIT_STATUSES = new Set(["in_progress", "on_hold"]);
+const UNFINISHED_STATUSES = new Set(["not_started", "plan_to_play", "in_progress", "on_hold", "did_not_finish"]);
+
+// Whether the recorded progress is at the end of the final tracked section.
+export const hasReachedFinalSectionEnd = (
+  sections: GameSection[] | null | undefined,
+  currentSection: number | null | undefined,
+  currentRender: number | null | undefined,
+): boolean => {
+  const last = orderedSections(sections).at(-1);
+  if (!last || currentSection !== last.number) return false;
+  if (last.completed) return true;
+  return typeof currentRender === "number" && Number.isInteger(currentRender)
+    && Number.isInteger(last.render_count) && (last.render_count ?? 0) > 0
+    && currentRender >= (last.render_count ?? 0);
+};
 
 export const sectionProgressPercent = (
   current: number,
@@ -169,7 +184,14 @@ export const sectionProgressPercent = (
     : useRenderCounts
       ? (priorRenderCount + (halfCredit ? (currentRenderCount ?? 0) / 2 : (currentRenderCount ?? 0))) / renderTotal
     : halfCredit ? (current - 0.5) / total : current / total;
-  return Math.min(100, Math.max(0, Math.round(ratio * 100)));
+  // Unfinished progress never reads as 100%, whether it only rounds up to it or
+  // the section-count upper bound reaches it on the final section. A position
+  // past the last section is bad data and is only clamped.
+  const reachedEnd = (current >= total && Boolean(currentSectionCompleted))
+    || hasReachedFinalSectionEnd(sections, current, currentRender);
+  const unfinished = current <= total && !reachedEnd
+    && (ratio < 1 || UNFINISHED_STATUSES.has(playerStatus ?? ""));
+  return Math.min(unfinished ? 99 : 100, Math.max(0, Math.round(ratio * 100)));
 };
 
 export const questProgressPercent = (
