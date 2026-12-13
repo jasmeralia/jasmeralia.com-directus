@@ -75,7 +75,10 @@ export const sectionDataState = (
   return "present";
 };
 
-export type SectionDataIndicator = { partial: boolean; title: string };
+export type SectionDataIndicator = { partial: boolean; title: string; hasRenderCounts: boolean };
+
+const hasRenderCounts = (sections: GameSection[] | null | undefined): boolean =>
+  (sections ?? []).some((section) => Number.isInteger(section.render_count) && (section.render_count ?? -1) >= 0);
 
 // Whether a game card should flag that section data exists. This is about the
 // data, not the player's progress, so it ignores current_section entirely and
@@ -88,8 +91,16 @@ export const sectionDataIndicator = (
 
   if (hasBundleMembers(game)) {
     return state === "partial"
-      ? { partial: true, title: "Section data tracked for some included games" }
-      : { partial: false, title: "Section data tracked for included games" };
+      ? {
+          partial: true,
+          title: "Section data tracked for some included games",
+          hasRenderCounts: (game?.bundle_members ?? []).some((member) => hasRenderCounts(member.sections)),
+        }
+      : {
+          partial: false,
+          title: "Section data tracked for included games",
+          hasRenderCounts: (game?.bundle_members ?? []).some((member) => hasRenderCounts(member.sections)),
+        };
   }
 
   const count = directGameSections(game?.sections).length;
@@ -98,6 +109,7 @@ export const sectionDataIndicator = (
   return {
     partial: false,
     title: count > 0 ? `${count} ${label} tracked` : "Section data tracked",
+    hasRenderCounts: hasRenderCounts(game?.sections),
   };
 };
 
