@@ -3,7 +3,7 @@ import { fileUrl, isFamilySharingDisabled } from "../lib/directus";
 import { coverImage } from "../lib/game-art";
 import { isGameNsfw } from "../lib/nsfw";
 import { downloadLinks, walkthroughLinks, getLinkMeta, steamDbAppUrl, steamDbSearchUrl, steamGridDbSearchUrl, hasSteamDownloadLink } from "../lib/download-link";
-import { bundleProgressSummary, effectiveSectionStyle, sectionDataIndicator } from "../lib/game-bundles";
+import { bundleProgressSummary, effectiveSectionStyle, gameHasRenderCounts, sectionDataIndicator } from "../lib/game-bundles";
 import { sectionProgressSummary } from "../lib/game-sections";
 import PlaceholderRibbon from "./PlaceholderRibbon.astro";
 
@@ -92,6 +92,7 @@ const engines = (game?.engines ?? [])
   .filter((engine) => engine?.title && engine?.slug);
 const sectionStyle = effectiveSectionStyle(game);
 const sectionData = sectionDataIndicator(game);
+const hasRenderCounts = gameHasRenderCounts(game);
 const bundleProgress = bundleProgressSummary(game);
 const directProgress = sectionProgressSummary(game);
 const progress = bundleProgress ?? (directProgress
@@ -125,13 +126,23 @@ const progress = bundleProgress ?? (directProgress
                     <div class="subline">
                       {game.release_year ? <span class="year">{game.release_year}</span> : null}
                       {sectionData ? (
-                        <span class:list={["section-data", sectionData.partial && "section-data-partial"]} title={sectionData.title} role="img" aria-label={sectionData.title}>
-                          <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true">
-                            <circle cx="2.5" cy="3.5" r=".6" fill="currentColor" />
-                            <circle cx="2.5" cy="8" r=".6" fill="currentColor" />
-                            <circle cx="2.5" cy="12.5" r=".6" fill="currentColor" />
-                            <path d="M6 3.5h8M6 8h8M6 12.5h8" />
-                          </svg>
+                        <span class="section-indicators">
+                          <span class:list={["section-data", sectionData.partial && "section-data-partial"]} title={sectionData.title} role="img" aria-label={sectionData.title}>
+                            <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true">
+                              <circle cx="2.5" cy="3.5" r=".6" fill="currentColor" />
+                              <circle cx="2.5" cy="8" r=".6" fill="currentColor" />
+                              <circle cx="2.5" cy="12.5" r=".6" fill="currentColor" />
+                              <path d="M6 3.5h8M6 8h8M6 12.5h8" />
+                            </svg>
+                          </span>
+                          {hasRenderCounts ? (
+                          <span class="render-count-indicator" title="Render counts included" role="img" aria-label="Render counts included">
+                            <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                              <path d="M5 4.5 6 3h4l1 1.5h2A1.5 1.5 0 0 1 14.5 6v6A1.5 1.5 0 0 1 13 13.5H3A1.5 1.5 0 0 1 1.5 12V6A1.5 1.5 0 0 1 3 4.5h2Z" />
+                              <circle cx="8" cy="8.5" r="2.5" />
+                            </svg>
+                          </span>
+                          ) : null}
                         </span>
                       ) : null}
                     </div>
@@ -216,8 +227,10 @@ const progress = bundleProgress ?? (directProgress
   .meta{padding:.75rem 1rem;display:flex;flex-direction:column;flex:1;}
   .title{font-weight:700;}
   .subline{display:flex;align-items:center;gap:.4rem;}
+  .section-indicators{display:inline-flex;align-items:center;gap:.25rem;}
   .year{opacity:.75;font-size:.9rem;}
   .section-data{display:inline-flex;align-items:center;color:#70b7ff;opacity:.85;cursor:help;}
+  .render-count-indicator{display:inline-flex;align-items:center;color:#70b7ff;}
   .section-data-partial{opacity:.5;}
   .progress{margin-top:.35rem;}
   .progress-bar{height:4px;border-radius:2px;background:#222;overflow:hidden;}

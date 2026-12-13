@@ -77,6 +77,18 @@ export const sectionDataState = (
 
 export type SectionDataIndicator = { partial: boolean; title: string };
 
+const sectionsHaveRenderCounts = (sections: GameSection[] | null | undefined): boolean =>
+  (sections ?? []).some((section) => Number.isInteger(section.render_count) && (section.render_count ?? -1) >= 0);
+
+export const gameHasRenderCounts = (
+  game: BundleAwareGame | null | undefined,
+): boolean => {
+  const members = game?.bundle_members ?? [];
+  return members.length
+    ? members.some((member) => sectionsHaveRenderCounts(member.sections))
+    : sectionsHaveRenderCounts(game?.sections);
+};
+
 // Whether a game card should flag that section data exists. This is about the
 // data, not the player's progress, so it ignores current_section entirely and
 // uses the same "present"/"partial" definition as the section-data filters.
