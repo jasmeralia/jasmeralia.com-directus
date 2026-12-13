@@ -1,4 +1,4 @@
-import { siteBaseUrl, type DirectusFile } from "./directus";
+import { directusFetchRaw, siteBaseUrl, type DirectusFile, type Game } from "./directus";
 import { artFields, coverImage } from "./game-art";
 import { directGameSections, type GameSection } from "./game-sections";
 import { isGameNsfw, isTierBoardEntryNsfw, isTierListNsfw } from "./nsfw";
@@ -806,7 +806,7 @@ function buildBundleMemberEntry(
 
 // ─── main handler ─────────────────────────────────────────────────────────────
 
-export async function buildSourceEntries(options: { completedOnly?: boolean } = {}): Promise<SourceEntry[]> {
+export async function buildSourceEntries(): Promise<SourceEntry[]> {
   // 1. Fetch all revision/activity streams + move log in parallel
   const [
     allGameRevs,
@@ -839,12 +839,6 @@ export async function buildSourceEntries(options: { completedOnly?: boolean } = 
   ]);
   const gameRevisions = reconstructRevisionSnapshots(allGameRevs, { ignoreUnanchoredTitleDeltas: true });
   const memberRevisions = reconstructRevisionSnapshots(allBundleMemberRevs, { ignoreUnanchoredTitleDeltas: true });
-  const completedGameItems = new Set(gameRevisions
-    .filter((revision) => revision.delta?.player_status === "completed")
-    .map((revision) => String(revision.item)));
-  const completedMemberItems = new Set(memberRevisions
-    .filter((revision) => revision.delta?.player_status === "completed")
-    .map((revision) => String(revision.item)));
   // Keep the existing 100-revision window unchanged for ordinary game events,
   // while allowing a separate recent window for Steam synopsis announcements.
   // This preserves already-published legacy GUIDs during bulk synopsis writes.
@@ -887,31 +881,25 @@ export async function buildSourceEntries(options: { completedOnly?: boolean } = 
 
   // Silent progress-only writes remain in the reconstructed streams for sparse
   // snapshot lookup, but don't consume the visible event windows.
-  const standardWindowCandidates = (options.completedOnly
-    ? gameRevisions.filter((revision) => completedGameItems.has(String(revision.item)))
-    : standardGameRevs).filter((revision) => {
+  const standardWindowCandidates = standardGameRevs.filter((revision) => {
     if (isCreateRevision(revision, false)) return true;
     const gameId = Number(revision.item);
     return !isSilentCurrentRenderNoOp(
       feedDelta(revision.delta), gamePrevMap[revision.id] ?? null, revision.data ?? null,
       directGameSections(gameSectionsMap[gameId]),
     );
-  }).sort((left, right) => right.id - left.id);
-  if (!options.completedOnly) standardWindowCandidates.splice(LIMIT_GAMES);
+  }).sort((left, right) => right.id - left.id).slice(0, LIMIT_GAMES);
   const selectedStandardIds = new Set(standardWindowCandidates.map(({ id }) => id));
   const gameRevs = [...standardWindowCandidates, ...synopsisRevs.filter(({ id }) => !selectedStandardIds.has(id))]
     .sort((left, right) => right.id - left.id);
-  const bundleMemberWindowCandidates = (options.completedOnly
-    ? bundleMemberRevs.filter((revision) => completedMemberItems.has(String(revision.item)))
-    : bundleMemberRevs).filter((revision) =>
+  const bundleMemberWindowCandidates = bundleMemberRevs.filter((revision) =>
     isCreateRevision(revision, false) || !isSilentCurrentRenderNoOp(
       bundleDelta(revision.delta ?? null),
       bundleDelta(bundleMemberPrevMap[revision.id] ?? null),
       revision.data ?? null,
       bundleMemberSectionsMap[Number(revision.item)] ?? null,
     )
-  ).sort((left, right) => right.id - left.id);
-  if (!options.completedOnly) bundleMemberWindowCandidates.splice(LIMIT_BUNDLE_MEMBERS);
+  ).sort((left, right) => right.id - left.id).slice(0, LIMIT_BUNDLE_MEMBERS);
 
   // Revisions may carry parent relations; use those where present to seed the
   // batch lookups, then fill gaps from live section rows after fetching them.
@@ -1310,7 +1298,7 @@ export async function buildSourceEntries(options: { completedOnly?: boolean } = 
     || eventOrder(b) - eventOrder(a)
     || a.guid.localeCompare(b.guid));
   const seen  = new Set<string>();
-  const top   = consolidated.filter((e) => !options.completedOnly || e.completed).filter((e) => {
+  const top   = consolidated.filter((e) => {
     if (seen.has(e.guid)) return false;
     seen.add(e.guid);
     return true;
@@ -1326,10 +1314,78 @@ export async function buildFeedEntries(): Promise<FeedEntry[]> {
 }
 
 export async function buildCompletedFeedEntries(): Promise<FeedEntry[]> {
-  // Build from the complete game and bundle-member revision histories, then
-  // select completion transitions before applying the completed feed's own cap.
-  // This keeps unrelated recent feed activity from evicting older completions.
-  return toFeedEntries(await buildSourceEntries({ completedOnly: true }));
+  const gameFields = [
+    "id", "title", "slug", "player_status", "date_created", "date_updated", "release_year", "nsfw",
+    ...artFields(), "genres.genres_id.nsfw",
+  ].join(",");
+  const [games, members] = await Promise.all([
+    fetchCurrentCompletedItems("games", gameFields),
+    fetchCurrentCompletedItems("game_bundle_members", "id,games_id,title,player_status,date_created,date_updated"),
+  ]);
+  const parentIds = [...new Set(members.flatMap((member) => {
+    const id = relationId(member.games_id);
+    return id ? [id] : [];
+  }))];
+  const parents = await fetchItemMapBatched(
+    "games",
+    parentIds,
+    ["id,title,slug,nsfw", ...artFields(), "genres.genres_id.nsfw"].join(","),
+  );
+
+  const gameEntries = games.flatMap((game): FeedEntry[] => {
+    if (game.player_status !== "completed" || typeof game.title !== "string" || !game.title
+      || typeof game.slug !== "string" || !game.slug) return [];
+    const imageUrl = mediaUrl(coverImage(game)) ?? undefined;
+    const description = typeof game.release_year === "number"
+      ? `**Release Year**: ${game.release_year}\n\nCurrently marked completed.`
+      : "Currently marked completed.";
+    return [{
+      title: `Game Completed: ${game.title}`,
+      link: `${siteBase}/games/${game.slug}/index.html`,
+      description,
+      pubDate: currentItemDate(game),
+      ...(imageUrl ? { imageUrl } : {}),
+      guid: rssGuid("game", game.slug, "currently_completed", new Date(0), `completed game ${game.id}`),
+      nsfw: isGameNsfw(game as unknown as Game),
+      completed: true,
+    }];
+  });
+  const memberEntries = members.flatMap((member): FeedEntry[] => {
+    const parentId = relationId(member.games_id);
+    const parent = parentId ? parents[parentId] : null;
+    if (member.player_status !== "completed" || !parent || typeof member.title !== "string" || !member.title) return [];
+    const parentSlug = typeof parent.slug === "string" ? parent.slug : "";
+    if (!parentSlug) return [];
+    const imageUrl = mediaUrl(coverImage(parent)) ?? undefined;
+    const memberKey = `${parentSlug}-member-${member.id}`;
+    return [{
+      title: `Included Game Completed: ${member.title}`,
+      link: `${siteBase}/games/${parentSlug}/index.html`,
+      description: `Included game in ${String(parent.title ?? "Untitled")}; currently marked completed.`,
+      pubDate: currentItemDate(member),
+      ...(imageUrl ? { imageUrl } : {}),
+      guid: rssGuid("game", memberKey, "currently_completed", new Date(0), `completed bundle member ${member.id}`),
+      nsfw: isGameNsfw(parent as unknown as Game),
+      completed: true,
+    }];
+  });
+  return [...gameEntries, ...memberEntries].sort((left, right) => right.pubDate.getTime() - left.pubDate.getTime()
+    || left.title.localeCompare(right.title));
+}
+
+async function fetchCurrentCompletedItems(collection: string, fields: string): Promise<DirectusRecord[]> {
+  const qs = new URLSearchParams({
+    "filter[player_status][_eq]": "completed",
+    "sort": "-date_updated,-id",
+    "fields": fields,
+    "limit": "-1",
+  });
+  const result = await directusFetchRaw<{ data?: DirectusRecord[] }>(`/items/${collection}?${qs.toString()}`);
+  return result.data ?? [];
+}
+
+function currentItemDate(item: DirectusRecord): Date {
+  return asDate(item.date_updated) ?? asDate(item.date_created) ?? new Date(0);
 }
 
 function toFeedEntries(entries: SourceEntry[]): FeedEntry[] {
