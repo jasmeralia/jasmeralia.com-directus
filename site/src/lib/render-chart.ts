@@ -231,7 +231,10 @@ export const layoutRenderChart = (model: RenderChartModel, width: number): Rende
 
   for (let index = 0; index < last; index++) {
     if (sections[index].count !== null && sections[index + 1].count !== null) {
-      markup += line(x(index), sectionY(index), x(index + 1), sectionY(index + 1), "chart-line");
+      const reached = marker?.kind === "section"
+        && marker.recorded !== null
+        && index < marker.index;
+      markup += line(x(index), sectionY(index), x(index + 1), sectionY(index + 1), `chart-line${reached ? " is-reached" : ""}`);
     }
   }
   markup += line(x(last), endY, endX, endY, `chart-track${state}`);
@@ -252,10 +255,13 @@ export const layoutRenderChart = (model: RenderChartModel, width: number): Rende
 
   sections.forEach((section, index) => {
     const pointX = x(index);
+    const reached = marker?.kind === "section"
+      && marker.recorded !== null
+      && index <= marker.index;
     markup += section.count === null
       ? element("circle", { cx: pointX, cy: sectionY(index), r: 9, class: "chart-point-missing" })
         + text(pointX, sectionY(index) + 4, "?", "chart-missing-text", { "text-anchor": "middle" })
-      : element("circle", { cx: pointX, cy: sectionY(index), r: 4, class: "chart-point" });
+      : element("circle", { cx: pointX, cy: sectionY(index), r: 4, class: `chart-point${reached ? " is-reached" : ""}` });
     markup += slantedText(pointX - 5, BASE + 16, section.title, "chart-section-label");
   });
   markup += slantedText(endX - 5, BASE + 16, "End of content", `chart-end-label${state}`);

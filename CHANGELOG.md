@@ -1,5 +1,8 @@
 # Changelog
 
+## [1.0.331] - 2026-12-14
+- Render charts: color completed section lines and points gold when a current render position is recorded.
+
 ## [1.0.330] - 2026-12-12
 - Render charts: add an explicit "End of content" point after the final section, with a flag post, so the current position and the end of available content are distinct.
 - Render charts: completed and Waiting for Update games now put the diamond on the end point; finishing the final section does the same.
