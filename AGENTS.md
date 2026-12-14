@@ -91,7 +91,7 @@ Treat `codecov/patch` failures as work to resolve before merging. Inspect the mi
 
 ### publish.sh — full deploy in one command
 
-`scripts/publish-site.sh` automates the full post-commit deploy sequence: push branch -> create PR -> squash merge -> update local master -> rebuild trigger. It still performs a legacy TrueNAS pre-pull, but the builder now pulls the latest `master` itself, so that step is harmless and redundant.
+`scripts/publish-site.sh` automates the full post-commit deploy sequence: push branch -> create PR -> squash merge -> update local master -> rebuild trigger. It still performs a legacy TrueNAS pre-pull, but the builder now pulls the latest `master` itself, so that step is redundant. Do not add a separate manual source pull to the normal deployment process.
 
 ```bash
 scripts/publish-site.sh --title "fix: something" [--body "PR body"] [--no-build]
@@ -105,9 +105,9 @@ scripts/publish-site.sh --title "fix: something" [--body "PR body"] [--no-build]
 
 ## Updating site source on TrueNAS
 
-**Do not SSH to TrueNAS to `git pull` the Astro site after a PR merges.** The checkout at `/mnt/myzmirror/directus-jasmeralia` is updated automatically at the start of every build: `builder/run-build.sh` runs `git pull --ff-only` against that path when `GIT_AUTO_PULL=true` (the production default). After merging a site change, trigger a rebuild (or wait for the CMS flow) and monitor it through OpenSearch — that is enough.
+**Do not SSH to TrueNAS to `git pull` the Astro site after a PR merges.** The checkout at `/mnt/myzmirror/directus-jasmeralia` is updated automatically at the start of every build: `builder/run-build.sh` runs `git pull --ff-only` against that path when `GIT_AUTO_PULL=true` (the production default). After merging a site change, trigger a rebuild (or wait for the CMS flow) and monitor it through OpenSearch — that is enough. For Astro-only changes, the GitHub workflow skips publishing a new builder image, so there is no need to run `truenas-app`; the running builder fetches the merged source automatically.
 
-Manual pulls on the TrueNAS host are only for repairing a failed automatic pull (conflicts, dirty checkout, missing `.git`) visible in build logs. Do not pre-pull "just to be safe"; it is redundant and can race with the builder's own pull.
+Manual pulls on the TrueNAS host are only for repairing a failed automatic pull (conflicts, dirty checkout, missing `.git`) visible in build logs. Do not pre-pull "just to be safe"; it is redundant and can race with the builder's own pull. Run `truenas-app pull-latest directus-jasmeralia builder` only when the post-merge workflow actually publishes a new GHCR builder image (for example, after a `builder/` change). If the image build is skipped, leave the app alone and let its running builder fetch the Astro source on the next build.
 
 `scripts/publish-site.sh` still includes a legacy TrueNAS pre-pull step from before `GIT_AUTO_PULL` was reliable; that step is harmless but unnecessary for normal deploys.
 
@@ -124,7 +124,7 @@ Use the **`truenas-app`** wrapper on the host (`~/bin/truenas-app`; source in `~
 | Restart all app services (e.g. after compose env change on disk) | `truenas-app restart directus-jasmeralia` |
 | Stop / start the whole stack | `truenas-app stop directus-jasmeralia` / `truenas-app start directus-jasmeralia` |
 
-`pull-latest` pulls the configured image tag, compares digests, and redeploys via `midclt` only when the image actually changed. `docker restart` does **not** pick up a newly published GHCR image — the container must be recreated through `pull-latest` (or `update-image` for pinned tags).
+`pull-latest` pulls the configured image tag, compares digests, and redeploys via `midclt` only when the image actually changed. Use it only after a new builder image is published; a site-source-only change does not require an app pull or redeploy. `docker restart` does **not** pick up a newly published GHCR image — the container must be recreated through `pull-latest` (or `update-image` for pinned tags).
 
 Read-only diagnostics (`docker logs directus-site-builder`, OpenSearch queries) are fine. Lifecycle changes go through `truenas-app` or, when the wrapper does not cover the edit (e.g. changing env vars in compose config), `midclt call app.update` as documented in `~/git/truenas-typhoon/AGENTS.md`.
 
