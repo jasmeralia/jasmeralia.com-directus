@@ -1,5 +1,8 @@
 # Changelog
 
+## [1.0.332] - 2026-12-14
+- Render charts: show all section lines and points in gold when the game is at the end of available content.
+
 ## [1.0.331] - 2026-12-14
 - Render charts: color completed section lines and points gold when a current render position is recorded.
 

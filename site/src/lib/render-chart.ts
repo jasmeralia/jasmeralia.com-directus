@@ -231,9 +231,8 @@ export const layoutRenderChart = (model: RenderChartModel, width: number): Rende
 
   for (let index = 0; index < last; index++) {
     if (sections[index].count !== null && sections[index + 1].count !== null) {
-      const reached = marker?.kind === "section"
-        && marker.recorded !== null
-        && index < marker.index;
+      const reached = marker?.kind === "end"
+        || (marker?.kind === "section" && marker.recorded !== null && index < marker.index);
       markup += line(x(index), sectionY(index), x(index + 1), sectionY(index + 1), `chart-line${reached ? " is-reached" : ""}`);
     }
   }
@@ -255,9 +254,8 @@ export const layoutRenderChart = (model: RenderChartModel, width: number): Rende
 
   sections.forEach((section, index) => {
     const pointX = x(index);
-    const reached = marker?.kind === "section"
-      && marker.recorded !== null
-      && index <= marker.index;
+    const reached = marker?.kind === "end"
+      || (marker?.kind === "section" && marker.recorded !== null && index <= marker.index);
     markup += section.count === null
       ? element("circle", { cx: pointX, cy: sectionY(index), r: 9, class: "chart-point-missing" })
         + text(pointX, sectionY(index) + 4, "?", "chart-missing-text", { "text-anchor": "middle" })
