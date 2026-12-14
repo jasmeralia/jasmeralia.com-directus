@@ -84,7 +84,9 @@ if (model?.marker?.kind === "end") {
   .render-chart :global(.chart-end-label){fill:#fff;font-weight:700;}
   .render-chart :global(.chart-end-label.is-reached){fill:#ffd166;}
   .render-chart :global(.chart-line){stroke:#a88aff;stroke-width:3;stroke-linecap:round;}
+  .render-chart :global(.chart-line.is-reached){stroke:#ffd166;}
   .render-chart :global(.chart-point){fill:#c4adff;stroke:#17131f;stroke-width:2;}
+  .render-chart :global(.chart-point.is-reached){fill:#ffd166;}
   .render-chart :global(.chart-point-missing){fill:#111;stroke:#746b86;stroke-dasharray:3 2;}
   /* The track to the endpoint is dashed and level: a position, not a render value. */
   .render-chart :global(.chart-track){stroke:#8d86a0;stroke-width:3;stroke-dasharray:5 5;}
