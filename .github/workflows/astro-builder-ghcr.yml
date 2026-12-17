@@ -173,7 +173,7 @@ jobs:
           #!/bin/bash
           dockerfile="$1"
           shift
-          docker run --rm -i hadolint/hadolint hadolint "$@" - < "$dockerfile"
+          docker run --rm -i ghcr.io/hadolint/hadolint hadolint "$@" - < "$dockerfile"
           EOF
           sudo chmod +x /usr/local/bin/hadolint
 
