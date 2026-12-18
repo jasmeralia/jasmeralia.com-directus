@@ -3,7 +3,7 @@
 # - Debounces build requests
 # - Runs Astro build, syncs dist/ to S3 bucket root, optionally invalidates CloudFront
 
-FROM node:26-slim
+FROM node:26.15.1-slim
 
 # Needed for aws s3 sync + cloudfront invalidation
 # Pinning exact Debian package versions for bash/curl/unzip/ca-certificates is brittle
