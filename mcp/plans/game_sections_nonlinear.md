@@ -191,7 +191,7 @@ batch-edit feature.
 ```json
 { "field": "completed", "type": "boolean",
   "meta": { "interface": "boolean",
-    "note": "Meaningful for nonlinear games only — linear games track progress via games.current_section instead" },
+    "note": "Section completion affects site styling and may also track nonlinear progress. For linear games, it can mark finished sections; a completed game status supersedes section-level completion for overall progress." },
   "schema": { "is_nullable": false, "default_value": false } }
 ```
 ```json
