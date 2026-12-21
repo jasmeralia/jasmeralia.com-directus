@@ -78,6 +78,7 @@ export type SectionCategoryGroup = {
 
 type SectionCompletionEntry = {
   current_section?: number | null;
+  current_render?: number | null;
   player_status?: string | null;
   section_style?: string | null;
 };
@@ -104,9 +105,35 @@ export const isSectionCategoryComplete = (
 
 export const sectionCategoryCompletionPercent = (
   sections: GameSection[],
-): number => sections.length === 0
-  ? 0
-  : Math.round((sections.filter((section) => Boolean(section.completed)).length / sections.length) * 100);
+  entry?: SectionCompletionEntry,
+): number => {
+  if (sections.length === 0) return 0;
+  const complete = (section: GameSection): boolean => entry
+    ? isSectionComplete(section, entry)
+    : Boolean(section.completed);
+  const hasCounts = sections.every((section) => sectionRenderCountLabel(section, true) !== null);
+  if (hasCounts) {
+    const total = sections.reduce((sum, section) => sum + (section.render_count ?? 0), 0);
+    if (total > 0) {
+      const played = sections.reduce((sum, section) => {
+        if (complete(section)) return sum + (section.render_count ?? 0);
+        if (entry && entry.section_style !== "nonlinear" && section.number === entry.current_section
+          && typeof entry.current_render === "number" && Number.isInteger(entry.current_render) && entry.current_render >= 0) {
+          return sum + Math.min(entry.current_render, section.render_count ?? 0);
+        }
+        return sum;
+      }, 0);
+      return Math.min(100, Math.round((played / total) * 100));
+    }
+  }
+  return Math.round((sections.filter(complete).length / sections.length) * 100);
+};
+
+export const sectionRenderProgressPercent = (section: GameSection, currentSection?: number | null, currentRender?: number | null): number | null =>
+  section.number === currentSection && Number.isInteger(currentRender) && (currentRender ?? -1) >= 0
+    && Number.isInteger(section.render_count) && (section.render_count ?? 0) > 0
+    ? Math.min(100, Math.round(((currentRender ?? 0) / (section.render_count ?? 1)) * 100))
+    : null;
 
 export const groupSectionsByCategory = (
   sections: GameSection[],

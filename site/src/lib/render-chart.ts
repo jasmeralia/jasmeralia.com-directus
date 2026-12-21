@@ -125,7 +125,7 @@ const sectionLines = (model: RenderChartModel, index: number): string[] => {
     else if (index > marker.index) lines.push("Not reached yet");
     else lines.push(`Current ${noun.toLowerCase()}: ${marker.recorded === null
       ? "position not recorded"
-      : `at render ${formatCount(marker.recorded)}`}`);
+      : `at render ${formatCount(marker.recorded)}${marker.fraction === null ? "" : ` (${Math.round(marker.fraction * 100)}%)`}`}`);
   }
   return lines;
 };
@@ -159,7 +159,8 @@ const positionText = (model: RenderChartModel): { title: string; lines: string[]
     : marker.recorded <= count
       ? `of ~${formatCount(count)} (${formatCount(count - marker.recorded)} left in this ${noun.toLowerCase()})`
       : `above the estimate of ~${formatCount(count)}`;
-  return { title: "Current position", lines: [`${title}, render ${formatCount(marker.recorded)}`, remaining] };
+  const percent = marker.fraction === null ? "" : ` (${Math.round(marker.fraction * 100)}%)`;
+  return { title: "Current position", lines: [`${title}, render ${formatCount(marker.recorded)}${percent}`, remaining] };
 };
 
 const escapeXml = (value: string): string => value

@@ -6,7 +6,7 @@ import { artFields, artTabFields, buildArtTab, coverImage } from "../../lib/game
 import { downloadLinks, otherLinks, otherLinkText, walkthroughLinks, walkthroughTextNotes, getLinkMeta, steamDbAppUrl } from "../../lib/download-link";
 import { buildGameHistory } from "../../lib/game-history";
 import { effectiveSectionStyle, orderedBundleMembers, shouldShowParentWaitingProgress, type GameBundleMember } from "../../lib/game-bundles";
-import { directGameSections, directGameSectionsByPosition, groupSectionsByCategory, isSectionCategoryComplete, isSectionComplete, orderedSections, pluralizeNoun, sectionCategoryCompletionPercent, sectionNoun, sectionProgressSummary, sectionRenderCountLabel, type GameSection } from "../../lib/game-sections";
+import { directGameSections, directGameSectionsByPosition, groupSectionsByCategory, isSectionCategoryComplete, isSectionComplete, orderedSections, pluralizeNoun, sectionCategoryCompletionPercent, sectionNoun, sectionProgressSummary, sectionRenderCountLabel, sectionRenderProgressPercent, type GameSection } from "../../lib/game-sections";
 import { fetchActivity, fetchRevisions } from "../../lib/changelog";
 import { relationId, type SectionParent } from "../../lib/section-events";
 import { compareLabels } from "../../lib/list-format";
@@ -935,7 +935,7 @@ const coverStackStyle = [
                                 {group.category}
                                 {isSectionCategoryComplete(group.sections, member) ? (
                                   <span class="category-complete">Complete</span>
-                                ) : null}
+                                ) : <span class="category-progress">{sectionCategoryCompletionPercent(group.sections, member)}%</span>}
                               </h4>
                             ) : null}
                             <ol class="sections-list">
@@ -947,7 +947,7 @@ const coverStackStyle = [
                                   }}
                                   aria-current={section.number === memberCurrent && !isSectionComplete(section, member) ? "step" : undefined}
                                 >
-                                  {section.title}{sectionRenderCountLabel(section, memberHasVisualNovelGenre) ? <span class="section-render-count"> {sectionRenderCountLabel(section, memberHasVisualNovelGenre)}</span> : null}
+                                  {section.title}{sectionRenderCountLabel(section, memberHasVisualNovelGenre) ? <span class="section-render-count"> {sectionRenderCountLabel(section, memberHasVisualNovelGenre)}</span> : null}{sectionRenderProgressPercent(section, memberCurrent, member.current_render) !== null ? <span class="section-render-count"> ({sectionRenderProgressPercent(section, memberCurrent, member.current_render)}%)</span> : null}
                                 </li>
                               ))}
                             </ol>
@@ -963,7 +963,7 @@ const coverStackStyle = [
                               }}
                               aria-current={section.number === memberCurrent && !isSectionComplete(section, member) ? "step" : undefined}
                             >
-                              {section.title}{sectionRenderCountLabel(section, memberHasVisualNovelGenre) ? <span class="section-render-count"> {sectionRenderCountLabel(section, memberHasVisualNovelGenre)}</span> : null}
+                              {section.title}{sectionRenderCountLabel(section, memberHasVisualNovelGenre) ? <span class="section-render-count"> {sectionRenderCountLabel(section, memberHasVisualNovelGenre)}</span> : null}{sectionRenderProgressPercent(section, memberCurrent, member.current_render) !== null ? <span class="section-render-count"> ({sectionRenderProgressPercent(section, memberCurrent, member.current_render)}%)</span> : null}
                             </li>
                           ))}
                         </ol>
@@ -1004,7 +1004,7 @@ const coverStackStyle = [
                   {group.category ?? "Ungrouped"}
                   {isSectionCategoryComplete(group.sections, game) ? (
                     <span class="category-complete">Complete</span>
-                  ) : <span class="category-progress">{sectionCategoryCompletionPercent(group.sections)}%</span>}
+                  ) : <span class="category-progress">{sectionCategoryCompletionPercent(group.sections, game)}%</span>}
                 </summary>
                 <ul class="sections-list quest-list">
                   {group.sections.map((section) => (
@@ -1044,7 +1044,7 @@ const coverStackStyle = [
                     {group.category}
                     {isSectionCategoryComplete(group.sections, game) ? (
                       <span class="category-complete">Complete</span>
-                    ) : null}
+                    ) : <span class="category-progress">{sectionCategoryCompletionPercent(group.sections, game)}%</span>}
                   </h4>
                 ) : null}
                 <ol class="sections-list">
@@ -1056,7 +1056,7 @@ const coverStackStyle = [
                       }}
                       aria-current={section.number === current && !isSectionComplete(section, game) ? "step" : undefined}
                     >
-                      {section.title}{sectionRenderCountLabel(section, gameHasVisualNovelGenre) ? <span class="section-render-count"> {sectionRenderCountLabel(section, gameHasVisualNovelGenre)}</span> : null}
+                      {section.title}{sectionRenderCountLabel(section, gameHasVisualNovelGenre) ? <span class="section-render-count"> {sectionRenderCountLabel(section, gameHasVisualNovelGenre)}</span> : null}{sectionRenderProgressPercent(section, current, game.current_render) !== null ? <span class="section-render-count"> ({sectionRenderProgressPercent(section, current, game.current_render)}%)</span> : null}
                     </li>
                   ))}
                 </ol>
@@ -1072,7 +1072,7 @@ const coverStackStyle = [
                   }}
                   aria-current={section.number === current && !isSectionComplete(section, game) ? "step" : undefined}
                 >
-                  {section.title}{sectionRenderCountLabel(section, gameHasVisualNovelGenre) ? <span class="section-render-count"> {sectionRenderCountLabel(section, gameHasVisualNovelGenre)}</span> : null}
+                  {section.title}{sectionRenderCountLabel(section, gameHasVisualNovelGenre) ? <span class="section-render-count"> {sectionRenderCountLabel(section, gameHasVisualNovelGenre)}</span> : null}{sectionRenderProgressPercent(section, current, game.current_render) !== null ? <span class="section-render-count"> ({sectionRenderProgressPercent(section, current, game.current_render)}%)</span> : null}
                 </li>
               ))}
             </ol>
