@@ -1,5 +1,8 @@
 # Changelog
 
+## [1.0.334] - 2026-12-21
+- Render charts: keep per-section render estimates on the vertical axis so the line rises and falls, start the first point at the (0, 0) origin, and align section touch highlights with plotted points.
+
 ## [1.0.333] - 2026-12-21
 - Render charts: plot cumulative renders from zero at the start of the first section through each section end, placing current progress on that cumulative line and removing the flat end-of-content tail.
 
