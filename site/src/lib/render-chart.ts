@@ -188,27 +188,21 @@ const diamond = (x: number, y: number, solid: boolean): string => element("polyg
 export const layoutRenderChart = (model: RenderChartModel, width: number): RenderChartLayout => {
   const { sections, marker } = model;
   const steps = sections.length;
-  const last = steps - 1;
   const right = width - RIGHT;
-  const tickStep = Math.ceil(Math.max(...sections.map((section) => section.count ?? 0), 1) / 4);
+  const cumulative: (number | null)[] = [0];
+  for (const section of sections) {
+    const previous = cumulative.at(-1)!;
+    cumulative.push(previous === null || section.count === null ? null : previous + section.count);
+  }
+  const tickStep = Math.ceil(Math.max(...cumulative.map((count) => count ?? 0), 1) / 4);
 
-  // One slot per section plus one more for the end of the available content.
+  // Each section occupies one interval: the first begins at zero renders and
+  // each following point marks the cumulative end of the previous section.
   const x = (index: number): number => LEFT + INSET + (right - LEFT - INSET) * index / steps;
   const y = (count: number): number => BASE - (BASE - TOP) * count / (tickStep * 4);
-  // A section without an estimate sits just above the axis: it has no value.
-  const sectionY = (index: number): number => {
-    const { count } = sections[index];
-    return count === null ? BASE - 18 : y(count);
-  };
-  // Where the track from a section's point leads. It stays level across the
-  // final section (the endpoint has no render value) and next to a gap.
-  const nextY = (index: number): number =>
-    index < last && sections[index].count !== null && sections[index + 1].count !== null
-      ? sectionY(index + 1)
-      : sectionY(index);
-
+  const pointY = (index: number): number => cumulative[index] === null ? BASE - 18 : y(cumulative[index]!);
   const endX = x(steps);
-  const endY = sectionY(last);
+  const endY = pointY(steps);
   const reached = marker?.kind === "end";
   const state = reached ? " is-reached" : "";
 
@@ -229,61 +223,70 @@ export const layoutRenderChart = (model: RenderChartModel, width: number): Rende
     + line(endX, TOP - 24, endX, TOP - 6, `chart-end-flag-pole${state}`)
     + element("path", { d: `M${endX} ${TOP - 24} h-16 l4 5 l-4 5 h16 z`, class: `chart-end-flag${state}` });
 
-  for (let index = 0; index < last; index++) {
-    if (sections[index].count !== null && sections[index + 1].count !== null) {
+  for (let index = 0; index < steps; index++) {
+    if (cumulative[index] !== null && cumulative[index + 1] !== null) {
       const reached = marker?.kind === "end"
         || (marker?.kind === "section" && marker.recorded !== null && index < marker.index);
-      markup += line(x(index), sectionY(index), x(index + 1), sectionY(index + 1), `chart-line${reached ? " is-reached" : ""}`);
+      markup += line(x(index), pointY(index), x(index + 1), pointY(index + 1), `chart-line${reached ? " is-reached" : ""}`);
     }
   }
-  markup += line(x(last), endY, endX, endY, `chart-track${state}`);
 
   let markerX = endX;
   let markerY = endY;
+  let markerSolid = marker?.kind === "end";
   if (marker?.kind === "section") {
-    const { index, fraction } = marker;
+    const { index } = marker;
+    // A missing earlier estimate makes the cumulative scale unknown from that
+    // point on, so keep the current marker visible but don't place it to scale.
+    const fraction = cumulative[index] === null || cumulative[index + 1] === null ? null : marker.fraction;
+    markerSolid = fraction !== null;
     const startX = x(index);
-    const startY = sectionY(index);
+    const startY = pointY(index);
     markerX = startX + (x(index + 1) - startX) * (fraction ?? 0);
-    markerY = startY + (nextY(index) - startY) * (fraction ?? 0);
+    const nextY = pointY(index + 1);
+    markerY = startY + (nextY - startY) * (fraction ?? 0);
     markup += fraction === null
       // Somewhere in this section: shade all of it, stopping short of the end ring.
-      ? line(startX, startY, x(index + 1) - (index === last ? 12 : 0), nextY(index), "chart-track-range")
+      ? line(startX, startY, x(index + 1) - (index === steps - 1 ? 12 : 0), nextY, "chart-track-range")
       : line(startX, startY, markerX, markerY, "chart-track-progress");
   }
 
-  sections.forEach((section, index) => {
+  cumulative.forEach((count, index) => {
     const pointX = x(index);
     const reached = marker?.kind === "end"
       || (marker?.kind === "section" && marker.recorded !== null && index <= marker.index);
-    markup += section.count === null
-      ? element("circle", { cx: pointX, cy: sectionY(index), r: 9, class: "chart-point-missing" })
-        + text(pointX, sectionY(index) + 4, "?", "chart-missing-text", { "text-anchor": "middle" })
-      : element("circle", { cx: pointX, cy: sectionY(index), r: 4, class: `chart-point${reached ? " is-reached" : ""}` });
-    markup += slantedText(pointX - 5, BASE + 16, section.title, "chart-section-label");
+    const pointYValue = pointY(index);
+    const isMissingEstimateBoundary = index > 0 && sections[index - 1].count === null;
+    markup += isMissingEstimateBoundary
+      ? element("circle", { cx: pointX, cy: pointYValue, r: 9, class: "chart-point-missing" })
+        + text(pointX, pointYValue + 4, "?", "chart-missing-text", { "text-anchor": "middle" })
+      : count === null ? ""
+        : element("circle", { cx: pointX, cy: pointYValue, r: 4, class: `chart-point${reached ? " is-reached" : ""}` });
+  });
+  sections.forEach((section, index) => {
+    const labelX = (x(index) + x(index + 1)) / 2;
+    markup += slantedText(labelX - 5, BASE + 16, section.title, "chart-section-label");
   });
   markup += slantedText(endX - 5, BASE + 16, "End of content", `chart-end-label${state}`);
 
   markup += element("circle", { cx: endX, cy: endY, r: 12, class: `chart-end-ring${state}` });
   if (!reached) markup += element("circle", { cx: endX, cy: endY, r: 4, class: "chart-end-dot" });
-  if (marker) markup += diamond(markerX, markerY, reached || (marker.kind === "section" && marker.fraction !== null));
+  if (marker) markup += diamond(markerX, markerY, markerSolid);
 
-  // Full-height columns, split halfway between neighbouring points.
-  const cut = (index: number): number => (x(index) + x(index + 1)) / 2;
   const column = { y0: 0, y1: HEIGHT };
   const targets: RenderChartTarget[] = sections.map((section, index) => ({
     key: `section-${index}`,
-    x0: index === 0 ? LEFT : cut(index - 1),
-    x1: cut(index),
+    x0: index === 0 ? LEFT : x(index),
+    x1: index === steps - 1 ? endX - 12 : x(index + 1),
     ...column,
-    anchorX: x(index),
-    anchorY: sectionY(index),
+    anchorX: (x(index) + x(index + 1)) / 2,
+    anchorY: (pointY(index) + pointY(index + 1)) / 2,
     title: section.title,
     lines: sectionLines(model, index),
   }));
   targets.push({
     key: "end",
-    x0: cut(last),
+    x0: endX - 12,
     x1: width,
     ...column,
     anchorX: endX,

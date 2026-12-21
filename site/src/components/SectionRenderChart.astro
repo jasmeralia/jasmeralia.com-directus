@@ -20,7 +20,9 @@ if (model?.marker?.kind === "end") {
 } else if (model?.marker?.kind === "section") {
   const { index, recorded, fraction } = model.marker;
   const { title } = model.sections[index];
-  markerLegend = fraction !== null
+  const isPositionToScale = fraction !== null
+    && model.sections.slice(0, index + 1).every((section) => section.count !== null);
+  markerLegend = isPositionToScale
     ? { label: "Recorded position", solid: true }
     : { label: `In ${title}, ${recorded === null ? "position unknown" : "not placed to scale"}`, solid: false };
 }
@@ -88,9 +90,6 @@ if (model?.marker?.kind === "end") {
   .render-chart :global(.chart-point){fill:#c4adff;stroke:#17131f;stroke-width:2;}
   .render-chart :global(.chart-point.is-reached){fill:#ffd166;}
   .render-chart :global(.chart-point-missing){fill:#111;stroke:#746b86;stroke-dasharray:3 2;}
-  /* The track to the endpoint is dashed and level: a position, not a render value. */
-  .render-chart :global(.chart-track){stroke:#8d86a0;stroke-width:3;stroke-dasharray:5 5;}
-  .render-chart :global(.chart-track.is-reached){stroke:#ffd166;stroke-dasharray:none;}
   .render-chart :global(.chart-track-range){stroke:#ffd166;stroke-width:11;opacity:.28;}
   .render-chart :global(.chart-track-progress){stroke:#ffd166;stroke-width:4;}
   .render-chart :global(.chart-end-post){stroke:#fff;stroke-dasharray:2 4;opacity:.55;}

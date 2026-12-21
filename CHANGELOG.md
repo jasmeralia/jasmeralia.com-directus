@@ -1,5 +1,8 @@
 # Changelog
 
+## [1.0.333] - 2026-12-21
+- Render charts: plot cumulative renders from zero at the start of the first section through each section end, placing current progress on that cumulative line and removing the flat end-of-content tail.
+
 ## [1.0.332] - 2026-12-14
 - Render charts: show all section lines and points in gold when the game is at the end of available content.
 
