@@ -105,16 +105,19 @@ export const isSectionCategoryComplete = (
 
 export const sectionCategoryCompletionPercent = (
   sections: GameSection[],
-  entry: SectionCompletionEntry = {},
+  entry?: SectionCompletionEntry,
 ): number => {
   if (sections.length === 0) return 0;
+  const complete = (section: GameSection): boolean => entry
+    ? isSectionComplete(section, entry)
+    : Boolean(section.completed);
   const hasCounts = sections.every((section) => sectionRenderCountLabel(section, true) !== null);
   if (hasCounts) {
     const total = sections.reduce((sum, section) => sum + (section.render_count ?? 0), 0);
     if (total > 0) {
       const played = sections.reduce((sum, section) => {
-        if (isSectionComplete(section, entry)) return sum + (section.render_count ?? 0);
-        if (entry.section_style !== "nonlinear" && section.number === entry.current_section
+        if (complete(section)) return sum + (section.render_count ?? 0);
+        if (entry && entry.section_style !== "nonlinear" && section.number === entry.current_section
           && typeof entry.current_render === "number" && Number.isInteger(entry.current_render) && entry.current_render >= 0) {
           return sum + Math.min(entry.current_render, section.render_count ?? 0);
         }
@@ -123,7 +126,7 @@ export const sectionCategoryCompletionPercent = (
       return Math.min(100, Math.round((played / total) * 100));
     }
   }
-  return Math.round((sections.filter((section) => isSectionComplete(section, entry)).length / sections.length) * 100);
+  return Math.round((sections.filter(complete).length / sections.length) * 100);
 };
 
 export const sectionRenderProgressPercent = (section: GameSection, currentSection?: number | null, currentRender?: number | null): number | null =>

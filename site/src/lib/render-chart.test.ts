@@ -171,7 +171,7 @@ describe("layoutRenderChart", () => {
 
     expect(count(layout(chart).markup, "chart-marker")).toBe(1);
     expect(position.anchorX).toBeCloseTo((target(chart, "section-2").x0 + target(chart, "end").anchorX) / 2);
-    expect(position.lines).toEqual(["Finale, render 100", "of ~200 (100 left in this chapter)"]);
+    expect(position.lines).toEqual(["Finale, render 100 (50%)", "of ~200 (100 left in this chapter)"]);
     expect(target(chart, "end").lines).toContain("Not reached yet");
   });
 
@@ -203,7 +203,7 @@ describe("layoutRenderChart", () => {
     expect(target(chart, "section-0").lines).toEqual(["~100 estimated renders", "Played"]);
     expect(target(chart, "section-1").lines).toEqual(["~80 estimated renders", "Current act: position not recorded"]);
     expect(target(chart, "section-2").lines).toEqual(["~200 estimated renders", "Not reached yet"]);
-    expect(target(model(inProgress(2, 25)), "section-1").lines.at(-1)).toBe("Current chapter: at render 25");
+    expect(target(model(inProgress(2, 25)), "section-1").lines.at(-1)).toBe("Current chapter: at render 25 (31%)");
     expect(target(model(), "section-0").lines).toEqual(["~100 estimated renders"]);
   });
 
