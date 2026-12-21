@@ -13,6 +13,7 @@ import {
   questProgressPercent,
   sectionNoun,
   sectionCategoryCompletionPercent,
+  sectionRenderProgressPercent,
   sectionProgressPercent,
   sectionProgressSummary,
   type GameSection,
@@ -127,6 +128,37 @@ describe("game section helpers", () => {
     ])).toBe(33);
     expect(sectionCategoryCompletionPercent([{ number: 1, title: "Open" }])).toBe(0);
     expect(sectionCategoryCompletionPercent([])).toBe(0);
+  });
+
+  it("weights category progress by renders and includes the active linear section", () => {
+    const sections: GameSection[] = [
+      { number: 1, title: "Done", completed: true, render_count: 100 },
+      { number: 2, title: "Active", render_count: 300 },
+      { number: 3, title: "Future", render_count: 100 },
+    ];
+    expect(sectionCategoryCompletionPercent(sections, {
+      section_style: "linear", current_section: 2, current_render: 150,
+    })).toBe(50);
+  });
+
+  it("uses section counts when estimates are incomplete or total zero", () => {
+    expect(sectionCategoryCompletionPercent([
+      { number: 1, title: "Done", completed: true, render_count: 100 },
+      { number: 2, title: "Open", render_count: null },
+    ], { section_style: "nonlinear" })).toBe(50);
+    expect(sectionCategoryCompletionPercent([
+      { number: 1, title: "Done", completed: true, render_count: 0 },
+      { number: 2, title: "Open", render_count: 0 },
+    ], { section_style: "nonlinear" })).toBe(50);
+  });
+
+  it("calculates current section render percentages and rejects unavailable estimates", () => {
+    const section = { number: 2, title: "Active", render_count: 100 };
+    expect(sectionRenderProgressPercent(section, 2, 25)).toBe(25);
+    expect(sectionRenderProgressPercent(section, 2, 150)).toBe(100);
+    expect(sectionRenderProgressPercent(section, 1, 25)).toBeNull();
+    expect(sectionRenderProgressPercent({ ...section, render_count: 0 }, 2, 25)).toBeNull();
+    expect(sectionRenderProgressPercent(section, 2, null)).toBeNull();
   });
 
   it("filters nonlinear rows by completion flags and is_active independently", () => {
