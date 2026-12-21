@@ -189,18 +189,15 @@ export const layoutRenderChart = (model: RenderChartModel, width: number): Rende
   const { sections, marker } = model;
   const steps = sections.length;
   const right = width - RIGHT;
-  const cumulative: (number | null)[] = [0];
-  for (const section of sections) {
-    const previous = cumulative.at(-1)!;
-    cumulative.push(previous === null || section.count === null ? null : previous + section.count);
-  }
-  const tickStep = Math.ceil(Math.max(...cumulative.map((count) => count ?? 0), 1) / 4);
+  // X follows section order from the origin; Y shows the estimate for the
+  // section ending at each point, so estimates can rise and fall.
+  const pointValues: (number | null)[] = [0, ...sections.map((section) => section.count)];
+  const tickStep = Math.ceil(Math.max(...pointValues.map((count) => count ?? 0), 1) / 4);
 
-  // Each section occupies one interval: the first begins at zero renders and
-  // each following point marks the cumulative end of the previous section.
-  const x = (index: number): number => LEFT + INSET + (right - LEFT - INSET) * index / steps;
+  // The first point is exactly at the (0, 0) axes intersection.
+  const x = (index: number): number => LEFT + (right - LEFT) * index / steps;
   const y = (count: number): number => BASE - (BASE - TOP) * count / (tickStep * 4);
-  const pointY = (index: number): number => cumulative[index] === null ? BASE - 18 : y(cumulative[index]!);
+  const pointY = (index: number): number => pointValues[index] === null ? BASE - 18 : y(pointValues[index]!);
   const endX = x(steps);
   const endY = pointY(steps);
   const reached = marker?.kind === "end";
@@ -224,7 +221,7 @@ export const layoutRenderChart = (model: RenderChartModel, width: number): Rende
     + element("path", { d: `M${endX} ${TOP - 24} h-16 l4 5 l-4 5 h16 z`, class: `chart-end-flag${state}` });
 
   for (let index = 0; index < steps; index++) {
-    if (cumulative[index] !== null && cumulative[index + 1] !== null) {
+    if (pointValues[index] !== null && pointValues[index + 1] !== null) {
       const reached = marker?.kind === "end"
         || (marker?.kind === "section" && marker.recorded !== null && index < marker.index);
       markup += line(x(index), pointY(index), x(index + 1), pointY(index + 1), `chart-line${reached ? " is-reached" : ""}`);
@@ -236,9 +233,7 @@ export const layoutRenderChart = (model: RenderChartModel, width: number): Rende
   let markerSolid = marker?.kind === "end";
   if (marker?.kind === "section") {
     const { index } = marker;
-    // A missing earlier estimate makes the cumulative scale unknown from that
-    // point on, so keep the current marker visible but don't place it to scale.
-    const fraction = cumulative[index] === null || cumulative[index + 1] === null ? null : marker.fraction;
+    const fraction = pointValues[index] === null || pointValues[index + 1] === null ? null : marker.fraction;
     markerSolid = fraction !== null;
     const startX = x(index);
     const startY = pointY(index);
@@ -251,7 +246,7 @@ export const layoutRenderChart = (model: RenderChartModel, width: number): Rende
       : line(startX, startY, markerX, markerY, "chart-track-progress");
   }
 
-  cumulative.forEach((count, index) => {
+  pointValues.forEach((count, index) => {
     const pointX = x(index);
     const reached = marker?.kind === "end"
       || (marker?.kind === "section" && marker.recorded !== null && index <= marker.index);
@@ -279,11 +274,35 @@ export const layoutRenderChart = (model: RenderChartModel, width: number): Rende
     x0: index === 0 ? LEFT : x(index),
     x1: index === steps - 1 ? endX - 12 : x(index + 1),
     ...column,
-    anchorX: (x(index) + x(index + 1)) / 2,
-    anchorY: (pointY(index) + pointY(index + 1)) / 2,
+    anchorX: x(index + 1),
+    anchorY: pointY(index + 1),
     title: section.title,
     lines: sectionLines(model, index),
   }));
+  targets.push({
+    key: "start",
+    x0: LEFT - 12,
+    x1: LEFT + 12,
+    y0: BASE - 12,
+    y1: BASE + 12,
+    anchorX: x(0),
+    anchorY: pointY(0),
+    title: "Start",
+    lines: ["0 renders", "Start of available content"],
+  });
+  for (let index = 1; index < steps; index++) {
+    targets.push({
+      key: `point-${index}`,
+      x0: x(index) - 18,
+      x1: x(index) + 18,
+      y0: pointY(index) - 18,
+      y1: pointY(index) + 18,
+      anchorX: x(index),
+      anchorY: pointY(index),
+      title: sections[index - 1].title,
+      lines: sectionLines(model, index - 1),
+    });
+  }
   targets.push({
     key: "end",
     x0: endX - 12,

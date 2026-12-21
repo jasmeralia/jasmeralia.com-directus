@@ -132,13 +132,15 @@ describe("chartWidth", () => {
 });
 
 describe("layoutRenderChart", () => {
-  it("starts at zero and ends at the cumulative render total", () => {
+  it("starts at zero and plots each section estimate at its end point", () => {
     const chart = model();
     const { targets, markup, label } = layout(chart);
 
-    expect(targets.map((entry) => entry.key)).toEqual(["section-0", "section-1", "section-2", "end"]);
-    expect(target(chart, "end").anchorX).toBeGreaterThan(target(chart, "section-2").anchorX);
-    expect(markup).toContain('cx="68" cy="178"');
+    expect(targets.map((entry) => entry.key)).toEqual([
+      "section-0", "section-1", "section-2", "start", "point-1", "point-2", "end",
+    ]);
+    expect(target(chart, "end").anchorX).toBe(target(chart, "section-2").anchorX);
+    expect(markup).toContain('cx="54" cy="178"');
     expect(markup).toContain(`cx="${target(chart, "end").anchorX}" cy="30"`);
     expect(markup).not.toContain("chart-track");
     expect(markup).toContain(">End of content</text>");
@@ -147,10 +149,11 @@ describe("layoutRenderChart", () => {
 
   it("gives the columns the whole height with no gaps between them", () => {
     const { targets, height, width } = layout(model());
+    const columns = targets.filter((entry) => entry.key.startsWith("section-") || entry.key === "end");
 
-    expect(targets.every((entry) => entry.y0 === 0 && entry.y1 === height)).toBe(true);
-    targets.slice(1).forEach((entry, index) => expect(entry.x0).toBe(targets[index].x1));
-    expect(targets.at(-1)!.x1).toBe(width);
+    expect(columns.every((entry) => entry.y0 === 0 && entry.y1 === height)).toBe(true);
+    columns.slice(1).forEach((entry, index) => expect(entry.x0).toBe(columns[index].x1));
+    expect(columns.at(-1)!.x1).toBe(width);
   });
 
   it("draws an unrecorded position hollow, over the whole section", () => {
@@ -176,8 +179,8 @@ describe("layoutRenderChart", () => {
     const chart = model(inProgress(1, 50));
     const position = target(chart, "position");
 
-    expect(position.anchorX).toBeCloseTo(target(chart, "section-0").anchorX);
-    expect(position.anchorY).toBeCloseTo(target(chart, "section-0").anchorY);
+    expect(position.anchorX).toBeCloseTo((54 + target(chart, "section-0").anchorX) / 2);
+    expect(position.anchorY).toBeCloseTo((178 + target(chart, "section-0").anchorY) / 2);
   });
 
   it("puts the diamond on the endpoint when the content is finished", () => {
@@ -223,7 +226,7 @@ describe("layoutRenderChart", () => {
   it("draws one section followed by the endpoint", () => {
     const chart = model(inProgress(1, 50), sections.slice(0, 1));
 
-    expect(layout(chart).targets.map((entry) => entry.key)).toEqual(["section-0", "end", "position"]);
+    expect(layout(chart).targets.map((entry) => entry.key)).toEqual(["section-0", "start", "end", "position"]);
     expect(target(chart, "end").lines[0]).toBe("~100 renders in 1 chapter");
   });
 
@@ -244,6 +247,11 @@ describe("layoutRenderChart", () => {
 describe("targetAt", () => {
   const chart = layout(model(inProgress(3, 100)));
   const position = chart.targets.find((entry) => entry.key === "position")!;
+
+  it("anchors section point targets at the plotted data points", () => {
+    const plottedPoint = chart.targets.find((entry) => entry.key === "point-1")!;
+    expect(targetAt(chart.targets, plottedPoint.anchorX, plottedPoint.anchorY)?.key).toBe("point-1");
+  });
 
   it("prefers the position over the column under it", () => {
     expect(targetAt(chart.targets, position.anchorX, position.anchorY)?.key).toBe("position");
