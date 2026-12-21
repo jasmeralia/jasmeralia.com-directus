@@ -132,14 +132,15 @@ describe("chartWidth", () => {
 });
 
 describe("layoutRenderChart", () => {
-  it("adds a labelled endpoint after the final section", () => {
+  it("starts at zero and ends at the cumulative render total", () => {
     const chart = model();
     const { targets, markup, label } = layout(chart);
 
     expect(targets.map((entry) => entry.key)).toEqual(["section-0", "section-1", "section-2", "end"]);
     expect(target(chart, "end").anchorX).toBeGreaterThan(target(chart, "section-2").anchorX);
-    // Level with the final section: the endpoint has no render value of its own.
-    expect(target(chart, "end").anchorY).toBe(target(chart, "section-2").anchorY);
+    expect(markup).toContain('cx="68" cy="178"');
+    expect(markup).toContain(`cx="${target(chart, "end").anchorX}" cy="30"`);
+    expect(markup).not.toContain("chart-track");
     expect(markup).toContain(">End of content</text>");
     expect(label).toContain("End of available content, ~380 renders in 3 chapters, Not reached yet, Not a chapter");
   });
@@ -166,19 +167,17 @@ describe("layoutRenderChart", () => {
     const position = target(chart, "position");
 
     expect(count(layout(chart).markup, "chart-marker")).toBe(1);
-    expect(position.anchorX).toBeCloseTo((target(chart, "section-2").anchorX + target(chart, "end").anchorX) / 2);
+    expect(position.anchorX).toBeCloseTo((target(chart, "section-2").x0 + target(chart, "end").anchorX) / 2);
     expect(position.lines).toEqual(["Finale, render 100", "of ~200 (100 left in this chapter)"]);
     expect(target(chart, "end").lines).toContain("Not reached yet");
   });
 
   it("moves the diamond along the line toward the next section", () => {
     const chart = model(inProgress(1, 50));
-    const from = target(chart, "section-0");
-    const to = target(chart, "section-1");
     const position = target(chart, "position");
 
-    expect(position.anchorX).toBeCloseTo((from.anchorX + to.anchorX) / 2);
-    expect(position.anchorY).toBeCloseTo((from.anchorY + to.anchorY) / 2);
+    expect(position.anchorX).toBeCloseTo(target(chart, "section-0").anchorX);
+    expect(position.anchorY).toBeCloseTo(target(chart, "section-0").anchorY);
   });
 
   it("puts the diamond on the endpoint when the content is finished", () => {
@@ -190,7 +189,7 @@ describe("layoutRenderChart", () => {
     expect(target(chart, "end").lines).toContain("Reached");
     expect(target(chart, "section-0").lines.at(-1)).toBe("Played");
     expect(target(chart, "section-2").lines.at(-1)).toBe("Finished");
-    expect(count(markup, "chart-track is-reached")).toBe(1);
+    expect(count(markup, "chart-line is-reached")).toBe(3);
     expect(count(markup, "chart-end-dot")).toBe(0);
     expect(count(markup, "chart-marker")).toBe(1);
   });
@@ -210,7 +209,7 @@ describe("layoutRenderChart", () => {
     const { markup } = layout(chart);
 
     expect(count(markup, "chart-point-missing")).toBe(1);
-    expect(count(markup, "chart-line")).toBe(0);
+    expect(count(markup, "chart-line is-reached")).toBe(1);
     expect(count(markup, "chart-marker is-hollow")).toBe(1);
     expect(target(chart, "section-1").lines[0]).toBe("No render estimate");
     expect(target(chart, "position").lines).toEqual(["Gap, render 25", "Chapter total unknown"]);
