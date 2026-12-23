@@ -1,7 +1,0 @@
--r requirements.txt
-coverage
-ruff
-mypy
-pylint
-types-psycopg2
-types-requests
