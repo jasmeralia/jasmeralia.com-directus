@@ -1226,6 +1226,12 @@ const chartCount = [
       .panel a{color:#9aa6ff;}
       .panel a:visited{color:#9aa6ff;}
       .panel h3{margin:16px 0 8px 0;font-size:.95rem;opacity:.85;}
+      .filter-group-controls,.filter-group-tools{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:8px 0;}
+      .filter-group-tools{font-size:.85rem;}
+      .filter-group-tools label{opacity:.8;}
+      .filter-group-controls button,.filter-group-tools button,.filter-group-tools select{background:#1b1b2b;color:#eaeaea;border:1px solid #45455b;border-radius:6px;padding:6px 9px;font:inherit;}
+      .filter-group-tools select{padding:5px 8px;}
+      .filter-group[data-collapsed="true"]>:not(h2):not(.filter-group-tools){display:none;}
       .jump-top{margin:12px 0 0;font-size:.85rem;opacity:.8;text-align:right;}
       .pie-grid :global(.pie-wrap){display:flex;justify-content:center;padding-top:45px;padding-bottom:45px;}
       .pie-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px;margin-top:16px;}
@@ -1239,6 +1245,10 @@ const chartCount = [
     <div class="panel">
       <h1>Filters</h1>
       <p>Composite filter pages generated at build time.</p>
+      <div class="filter-group-controls" aria-label="Filter group controls">
+        <button type="button" id="expand-filter-groups">Expand all groups</button>
+        <button type="button" id="collapse-filter-groups">Collapse all groups</button>
+      </div>
     </div>
     <div class="panel">
       <h2>Jump to Section</h2>
@@ -1264,7 +1274,7 @@ const chartCount = [
       <h2>Content Rating ({contentRatingEntries.length} filters)</h2>
       <ul>
         {contentRatingEntries.map((entry) => (
-          <li>
+          <li data-result-count={"totalCount" in entry ? entry.totalCount : entry.count}>
             <a href={`/filters/content-rating/${entry.rating}/index.html`}>{entry.label}</a>
             <span style="opacity:.7;"> ({entry.count})</span>
           </li>
@@ -1276,7 +1286,7 @@ const chartCount = [
       ) : (
         <ul>
           {contentRatingSectionStyleEntries.map((entry) => (
-            <li>
+            <li data-result-count={"totalCount" in entry ? entry.totalCount : entry.count}>
               <a href={`/filters/content-rating/${entry.rating}/section_style/${entry.style}/index.html`}>{entry.ratingLabel} + {entry.styleLabel}</a>
               <span style="opacity:.7;"> ({entry.count})</span>
             </li>
@@ -1289,7 +1299,7 @@ const chartCount = [
       ) : (
         <ul>
           {contentRatingGameStatusEntries.map((entry) => (
-            <li>
+            <li data-result-count={"totalCount" in entry ? entry.totalCount : entry.count}>
               <a href={`/filters/content-rating/${entry.rating}/game_status/${entry.status}/index.html`}>{entry.ratingLabel} + {entry.statusLabel}</a>
               <span style="opacity:.7;"> ({entry.count})</span>
             </li>
@@ -1303,7 +1313,7 @@ const chartCount = [
       ) : (
         <ul>
           {contentRatingPlayedEntries.map((entry) => (
-            <li>
+            <li data-result-count={"totalCount" in entry ? entry.totalCount : entry.count}>
               <a href={`/filters/content-rating/${entry.rating}/played_status/${entry.status}/index.html`}>{entry.ratingLabel} + {entry.statusLabel}</a>
               <span style="opacity:.7;"> ({entry.count})</span>
             </li>
@@ -1320,7 +1330,7 @@ const chartCount = [
       ) : (
         <ul>
           {developerStatusEntriesForDisplay.map((entry) => (
-            <li>
+            <li data-result-count={"totalCount" in entry ? entry.totalCount : entry.count}>
               <a href={`/filters/developer/${entry.developer}/game_status/${entry.status}/index.html`}>{entry.developerLabel} + {entry.statusLabel}</a>
               <span style="opacity:.7;"> ({entry.count})</span>
             </li>
@@ -1337,7 +1347,7 @@ const chartCount = [
       ) : (
         <ul>
           {developerPlayedEntriesForDisplay.map((entry) => (
-            <li>
+            <li data-result-count={"totalCount" in entry ? entry.totalCount : entry.count}>
               <a href={`/filters/developer/${entry.developer}/played_status/${entry.status}/index.html`}>{entry.developerLabel} + {entry.statusLabel}</a>
               <span style="opacity:.7;"> ({entry.count})</span>
             </li>
@@ -1354,7 +1364,7 @@ const chartCount = [
       ) : (
         <ul>
           {engineStatusEntriesForDisplay.map((entry) => (
-            <li>
+            <li data-result-count={"totalCount" in entry ? entry.totalCount : entry.count}>
               <a href={`/filters/engine/${entry.engine}/game_status/${entry.status}/index.html`}>{entry.engineLabel} + {entry.statusLabel}</a>
               <span style="opacity:.7;"> ({entry.count})</span>
             </li>
@@ -1371,7 +1381,7 @@ const chartCount = [
       ) : (
         <ul>
           {engineGenreEntriesForDisplay.map((entry) => (
-            <li>
+            <li data-result-count={"totalCount" in entry ? entry.totalCount : entry.count}>
               <a href={`/filters/engine/${entry.engine}/genre/${entry.genre}/index.html`}>{entry.engineLabel} + Genre: {entry.genreLabel}</a>
               {isSupersetGenre(entry.genre) ? (
                 <span style="opacity:.7;"> ({entry.count} distinct, {entry.totalCount} total)</span>
@@ -1392,7 +1402,7 @@ const chartCount = [
       ) : (
         <ul>
           {enginePlayedEntriesForDisplay.map((entry) => (
-            <li>
+            <li data-result-count={"totalCount" in entry ? entry.totalCount : entry.count}>
               <a href={`/filters/engine/${entry.engine}/played_status/${entry.status}/index.html`}>{entry.engineLabel} + {entry.statusLabel}</a>
               <span style="opacity:.7;"> ({entry.count})</span>
             </li>
@@ -1408,7 +1418,7 @@ const chartCount = [
       ) : (
         <ul>
           {gameStatusPlayedEntries.map((entry) => (
-            <li>
+            <li data-result-count={"totalCount" in entry ? entry.totalCount : entry.count}>
               <a href={`/filters/game_status/${entry.gameStatus}/played_status/${entry.playerStatus}/index.html`}>{entry.gameStatusLabel} + {entry.playerStatusLabel}</a>
               <span style="opacity:.7;"> ({entry.count})</span>
             </li>
@@ -1425,7 +1435,7 @@ const chartCount = [
       ) : (
         <ul>
           {genreStatusEntriesForDisplay.map((entry) => (
-            <li>
+            <li data-result-count={"totalCount" in entry ? entry.totalCount : entry.count}>
               <a href={`/filters/genre/${entry.genre}/game_status/${entry.status}/index.html`}>{entry.genreLabel} + {entry.statusLabel}</a>
               {isSupersetGenre(entry.genre) ? (
                 <span style="opacity:.7;"> ({entry.count} distinct, {entry.totalCount} total)</span>
@@ -1446,7 +1456,7 @@ const chartCount = [
       ) : (
         <ul>
           {genrePlayedEntriesForDisplay.map((entry) => (
-            <li>
+            <li data-result-count={"totalCount" in entry ? entry.totalCount : entry.count}>
               <a href={`/filters/genre/${entry.genre}/played_status/${entry.status}/index.html`}>{entry.genreLabel} + {entry.statusLabel}</a>
               {isSupersetGenre(entry.genre) ? (
                 <span style="opacity:.7;"> ({entry.count} distinct, {entry.totalCount} total)</span>
@@ -1463,7 +1473,7 @@ const chartCount = [
       <h2>Misc ({miscCount} combinations)</h2>
       <ul>
         {miscFilterEntriesForDisplay.map((entry) => (
-          <li>
+          <li data-result-count={"totalCount" in entry ? entry.totalCount : entry.count}>
             <a href={entry.href}>{entry.label}</a>
             {"exclusiveCount" in entry
               ? <span style="opacity:.7;"> ({entry.count} total, {entry.exclusiveCount} exclusive)</span>
@@ -1482,7 +1492,7 @@ const chartCount = [
       ) : (
         <ul>
           {sectionDataPlayedEntries.map((entry) => (
-            <li>
+            <li data-result-count={"totalCount" in entry ? entry.totalCount : entry.count}>
               <a href={`/filters/section-data/${entry.state}/played_status/${entry.status}/index.html`}>{entry.status === "started" ? "Section Data Missing + Started" : `Section Data ${entry.stateLabel} + ${entry.statusLabel}`}</a>
               <span style="opacity:.7;"> ({entry.count})</span>
             </li>
@@ -1499,7 +1509,7 @@ const chartCount = [
       ) : (
         <ul>
           {sectionDataGenreEntriesForDisplay.map((entry) => (
-            <li>
+            <li data-result-count={"totalCount" in entry ? entry.totalCount : entry.count}>
               <a href={`/filters/section-data/${entry.state}/genre/${entry.genre}/index.html`}>Section Data {entry.stateLabel} + Genre: {entry.genreLabel}</a>
               {isSupersetGenre(entry.genre) ? (
                 <span style="opacity:.7;"> ({entry.count} distinct, {entry.totalCount} total)</span>
@@ -1516,7 +1526,7 @@ const chartCount = [
       <h2>Section Style ({sectionStyleSectionTotal} filters)</h2>
       <ul>
         {sectionStyleEntries.map((entry) => (
-          <li>
+          <li data-result-count={"totalCount" in entry ? entry.totalCount : entry.count}>
             <a href={`/filters/section-style/${entry.style}/index.html`}>{entry.label}</a>
             <span style="opacity:.7;"> ({entry.count})</span>
           </li>
@@ -1529,7 +1539,7 @@ const chartCount = [
       ) : (
         <ul>
           {sectionStyleGenreEntriesForDisplay.map((entry) => (
-            <li>
+            <li data-result-count={"totalCount" in entry ? entry.totalCount : entry.count}>
               <a href={`/filters/section-style/${entry.style}/genre/${entry.genre}/index.html`}>{entry.styleLabel} + Genre: {entry.genreLabel}</a>
               {isSupersetGenre(entry.genre) ? (
                 <span style="opacity:.7;"> ({entry.count} distinct, {entry.totalCount} total)</span>
@@ -1550,7 +1560,7 @@ const chartCount = [
       ) : (
         <ul>
           {dataCurationFilterEntries.map((entry) => (
-            <li>
+            <li data-result-count={"totalCount" in entry ? entry.totalCount : entry.count}>
               <a href={entry.href}>{entry.label}</a>
               <span style="opacity:.7;"> ({entry.count})</span>
             </li>
@@ -1700,5 +1710,88 @@ const chartCount = [
       ) : null}
       <p class="jump-top"><a href="#top">↑ Jump to top</a></p>
     </div>
+    <script is:inline>
+      (function () {
+        const groups = Array.from(document.querySelectorAll("main > .panel[id]"));
+        const setCollapsed = (group, collapsed) => {
+          group.dataset.collapsed = String(collapsed);
+          const toggle = group.querySelector(".filter-group-toggle");
+          if (toggle) {
+            toggle.textContent = collapsed ? "Expand" : "Collapse";
+            toggle.setAttribute("aria-expanded", String(!collapsed));
+          }
+        };
+
+        groups.forEach((group) => {
+          group.classList.add("filter-group");
+          const heading = group.querySelector("h2");
+          if (!heading) return;
+
+          const tools = document.createElement("div");
+          tools.className = "filter-group-tools";
+
+          const entries = Array.from(group.querySelectorAll("li[data-result-count]"));
+          if (entries.length > 0) {
+            const label = document.createElement("label");
+            const select = document.createElement("select");
+            const controlId = `sort-${group.id}`;
+            select.id = controlId;
+            label.htmlFor = controlId;
+            label.textContent = "Sort by results";
+            select.setAttribute("aria-label", `Sort ${heading.textContent.trim()} by result count`);
+            [
+              ["default", "Default order"],
+              ["desc", "Largest first"],
+              ["asc", "Smallest first"],
+            ].forEach(([value, text]) => {
+              const option = document.createElement("option");
+              option.value = value;
+              option.textContent = text;
+              select.append(option);
+            });
+
+            const originalOrder = new Map();
+            group.querySelectorAll("ul").forEach((list) => {
+              Array.from(list.children).forEach((item, index) => originalOrder.set(item, index));
+            });
+            select.addEventListener("change", () => {
+              group.querySelectorAll("ul").forEach((list) => {
+                const items = Array.from(list.children).filter((item) => item.matches("li[data-result-count]"));
+                if (items.length < 2) return;
+                items.sort((a, b) => {
+                  if (select.value === "default") return originalOrder.get(a) - originalOrder.get(b);
+                  const difference = Number(a.dataset.resultCount) - Number(b.dataset.resultCount);
+                  return select.value === "desc" ? -difference : difference;
+                });
+                items.forEach((item) => list.append(item));
+              });
+            });
+            tools.append(label, select);
+          }
+
+          const toggle = document.createElement("button");
+          toggle.type = "button";
+          toggle.className = "filter-group-toggle";
+          toggle.textContent = "Collapse";
+          toggle.setAttribute("aria-expanded", "true");
+          toggle.addEventListener("click", () => setCollapsed(group, group.dataset.collapsed !== "true"));
+          tools.append(toggle);
+          heading.after(tools);
+        });
+
+        document.getElementById("expand-filter-groups")?.addEventListener("click", () => {
+          groups.forEach((group) => setCollapsed(group, false));
+        });
+        document.getElementById("collapse-filter-groups")?.addEventListener("click", () => {
+          groups.forEach((group) => setCollapsed(group, true));
+        });
+        document.addEventListener("click", (event) => {
+          const link = event.target.closest('a[href^="#"]');
+          if (!link) return;
+          const target = document.getElementById(decodeURIComponent(link.hash.slice(1)));
+          if (target?.classList.contains("filter-group")) setCollapsed(target, false);
+        });
+      })();
+    </script>
   </main>
 </BaseLayout>
