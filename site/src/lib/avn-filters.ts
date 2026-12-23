@@ -31,6 +31,14 @@ export const BACKLOG_EXCLUDED_GAME_STATUSES = new Set(["unreleased", "abandoned"
 
 export const CURRENTLY_COMPLETE_PLAYER_STATUSES = new Set(["completed", "waiting_for_update"]);
 
+// Tracked Progress: games that have been started and not given up on.
+export const TRACKED_PROGRESS_PLAYER_STATUSES = new Set([
+  "completed",
+  "waiting_for_update",
+  "in_progress",
+  "on_hold",
+]);
+
 type FilterGame = BundleAwareGame & {
   player_status?: string | null;
   game_status?: string | null;
@@ -49,6 +57,9 @@ export const isBacklogGameExcludingOnHold = (game: FilterGame | null | undefined
 
 export const isCurrentlyCompleteGame = (game: FilterGame | null | undefined): boolean =>
   CURRENTLY_COMPLETE_PLAYER_STATUSES.has(game?.player_status ?? "");
+
+export const isTrackedProgressGame = (game: FilterGame | null | undefined): boolean =>
+  TRACKED_PROGRESS_PLAYER_STATUSES.has(game?.player_status ?? "");
 
 // Only the "missing" state: omnibus games with some members tracked
 // ("partial") and games where sections do not apply are not missing data.

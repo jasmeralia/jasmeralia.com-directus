@@ -2,7 +2,9 @@ import { describe, expect, it } from "vitest";
 
 import {
   expandGenreSlugs,
+  genreCombos,
   hasGenreMembership,
+  isRedundantSupersetGenre,
   normalizeGenreSlugs,
   shouldExcludeSuperset,
 } from "./genre-supersets";
@@ -60,5 +62,49 @@ describe("genre superset helpers", () => {
     expect(shouldExcludeSuperset("visual-novel", ["adventure", "avn"])).toBe(true);
     expect(shouldExcludeSuperset("visual-novel", ["adventure"])).toBe(false);
     expect(shouldExcludeSuperset("strategy", ["rpg", "jrpg"])).toBe(false);
+  });
+});
+
+describe("isRedundantSupersetGenre", () => {
+  it("flags a superset genre with no match of its own", () => {
+    expect(isRedundantSupersetGenre("visual-novel", 0)).toBe(true);
+    expect(isRedundantSupersetGenre("rpg", 0)).toBe(true);
+  });
+
+  it("keeps supersets with their own matches and every other genre", () => {
+    expect(isRedundantSupersetGenre("visual-novel", 3)).toBe(false);
+    expect(isRedundantSupersetGenre("avn", 0)).toBe(false);
+    expect(isRedundantSupersetGenre("unknown", 0)).toBe(false);
+  });
+});
+
+describe("genreCombos", () => {
+  type Game = { keys: string[]; genres?: Array<{ genres_id?: { slug?: string | null } | null }> | null };
+  const game = (keys: string[], ...slugs: string[]): Game => ({
+    keys,
+    genres: slugs.map((slug) => ({ genres_id: { slug } })),
+  });
+  const combos = (games: Game[]) => genreCombos(games, (entry) => entry.keys)
+    .map(({ prefix, genre, count, totalCount }) => `${prefix}/${genre}:${count}/${totalCount}`)
+    .sort();
+
+  it("reports no own match for a superset whose games all come from subset genres", () => {
+    expect(combos([game(["a"], "avn"), game(["a"], "crpg")]))
+      .toEqual(["a/avn:1/1", "a/crpg:1/1", "a/rpg:0/1", "a/visual-novel:0/1"]);
+  });
+
+  it("counts a superset's own match apart from the games it inherits", () => {
+    expect(combos([game(["a"], "avn"), game(["a"], "visual-novel")]))
+      .toEqual(["a/avn:1/1", "a/visual-novel:1/2"]);
+  });
+
+  it("counts each prefix separately", () => {
+    expect(combos([game(["a", "b"], "avn"), game(["b"], "visual-novel")]))
+      .toEqual(["a/avn:1/1", "a/visual-novel:0/1", "b/avn:1/1", "b/visual-novel:1/2"]);
+  });
+
+  it("groups games without genres as unknown and skips games with no prefix", () => {
+    expect(combos([{ keys: ["a"], genres: null }, { keys: ["a"] }, game([], "avn")]))
+      .toEqual(["a/unknown:2/2"]);
   });
 });

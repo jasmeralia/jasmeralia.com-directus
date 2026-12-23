@@ -1,5 +1,9 @@
 # Changelog
 
+## [1.0.336] - 2026-12-23
+- Filters: added "Tier List: AVNs - Missing + Genre: AVN + Tracked Progress", listing AVNs not in the AVN tier list whose play status is Completed, Waiting for Update, In Progress or On Hold.
+- Filters: a superset genre (Visual Novel, RPG) is again not listed or built as a page in the engine, game status, play status and section style combinations when it has no matches of its own, so it no longer repeats its sub-genre's list. This restores behavior lost in 1.0.244, and matches the note already shown on the filter index.
+
 ## [1.0.335] - 2026-12-23
 - Filters: added search-as-you-type filtering of the filter entries. Matching groups open automatically, non-matching ones are hidden, and clearing the search (Clear button or Escape) restores the previous open/closed state.
 - Filters: redesigned the index page. Groups now use the same collapsible boxes and "Expand all" / "Collapse all" controls as nonlinear section categories on game pages, entries have count badges and wrap into columns on wide screens, and jump links are no longer hidden under the site navigation.

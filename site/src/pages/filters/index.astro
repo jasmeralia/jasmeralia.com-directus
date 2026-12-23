@@ -4,12 +4,12 @@ import PieChart from "../../components/PieChart.astro";
 import { artFields, coverImage } from "../../lib/game-art";
 import { directusFetchItems, directusFieldChoiceMap, directusFieldChoices, isFamilySharingDisabled } from "../../lib/directus";
 import { getUrlPlatform, downloadLinks, isMissingDownloadLink, walkthroughLinks, walkthroughTextNotes, hasSteamDownloadLink } from "../../lib/download-link";
-import { hasMissingSectionData, isBacklogGame, isBacklogGameExcludingOnHold, isCurrentlyCompleteGame, isIncompleteGame } from "../../lib/avn-filters";
+import { hasMissingSectionData, isBacklogGame, isBacklogGameExcludingOnHold, isCurrentlyCompleteGame, isIncompleteGame, isTrackedProgressGame } from "../../lib/avn-filters";
 import { bundleProgressSummary, effectiveSectionStyle, isLinearCurrentlyCompleteBeforeLastSection, isLinearSectionDataPresentWithoutCurrentSection, isSectionDataPresentNoProgress, sectionDataState } from "../../lib/game-bundles";
 import { GAME_THUMB_FIELDS } from "../../lib/game-fields";
 import { hasSectionRenderCounts, sectionProgressSummary } from "../../lib/game-sections";
 import { hasVersionMismatch } from "../../lib/game-versions";
-import { expandGenreSlugs, GENRE_SUPERSETS, hasGenreMembership, normalizeGenreSlugs } from "../../lib/genre-supersets";
+import { expandGenreSlugs, GENRE_SUPERSETS, hasGenreMembership, isRedundantSupersetGenre, normalizeGenreSlugs } from "../../lib/genre-supersets";
 import { formatUnknown, compareLabels } from "../../lib/list-format";
 import { CONTENT_RATING_META, contentRating, hasGenreSlug, isGameNsfw } from "../../lib/nsfw";
 import {
@@ -18,6 +18,7 @@ import {
   classifyWalkthroughValue,
   type WalkthroughKind,
 } from "../../lib/walkthrough-link";
+import { gamesMissingFromTierLists, matchingTierLists, tierGapLabel } from "../../lib/tier-coverage";
 import CollapsibleGroup from "../../components/CollapsibleGroup.astro";
 import GroupToggleControls from "../../components/GroupToggleControls.astro";
 
@@ -283,6 +284,7 @@ const engineGenreEntries = Array.from(engineGenreTotalCounts.entries())
       genreLabel: genreLabel.get(genre) ?? formatUnknown(genre, "Genre"),
     };
   })
+  .filter((entry) => !isRedundantSupersetGenre(entry.genre, entry.count))
   .sort((a, b) =>
     unknownLast(a, b, "engineLabel") ||
     compareLabels(a.engineLabel, b.engineLabel) ||
@@ -337,6 +339,7 @@ const genreStatusEntries = Array.from(genreStatusTotalCounts.entries())
     };
   })
   .filter((entry) => (genreStatusValues.get(entry.genre)?.size ?? 0) > 1)
+  .filter((entry) => !isRedundantSupersetGenre(entry.genre, entry.count))
   .sort((a, b) =>
     unknownLast(a, b, "genreLabel") ||
     compareLabels(a.genreLabel, b.genreLabel) ||
@@ -389,6 +392,7 @@ const genrePlayedEntries = Array.from(genrePlayedTotalCounts.entries())
     };
   })
   .filter((entry) => (genrePlayedValues.get(entry.genre)?.size ?? 0) > 1)
+  .filter((entry) => !isRedundantSupersetGenre(entry.genre, entry.count))
   .sort((a, b) =>
     unknownLast(a, b, "genreLabel") ||
     compareLabels(a.genreLabel, b.genreLabel) ||
@@ -545,6 +549,7 @@ const sectionStyleGenreEntries = Array.from(sectionStyleGenreTotalCounts.entries
       genreLabel: genreLabel.get(genre) ?? formatUnknown(genre, "Genre"),
     };
   })
+  .filter((entry) => !isRedundantSupersetGenre(entry.genre, entry.count))
   .sort((a, b) =>
     compareLabels(a.styleLabel, b.styleLabel) ||
     unknownLast(a, b, "genreLabel") ||
@@ -815,49 +820,20 @@ const nsfwPieArcs = (() => {
     return { ...segment, start, end: current };
   });
 })();
-const normalizeKey = (value) =>
-  String(value ?? "")
-    .trim()
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "");
-const keyVariants = (value) => {
-  const base = normalizeKey(value);
-  if (!base) return [];
-  const variants = new Set([base]);
-  if (base.endsWith("s") && base.length > 1) variants.add(base.slice(0, -1));
-  if (base.endsWith("es") && base.length > 2) variants.add(base.slice(0, -2));
-  return Array.from(variants);
-};
-const tierListByGenreSlug = new Map();
-const rankedTierLists = [...(tierLists ?? [])].sort((a, b) => {
-  const aPublished = a?.status === "published" ? 0 : 1;
-  const bPublished = b?.status === "published" ? 0 : 1;
-  return aPublished - bPublished;
-});
+const tierListsByGenreSlug = new Map();
 for (const genre of genres ?? []) {
-  const genreKeys = new Set(keyVariants(genre?.name));
-  const match = rankedTierLists.find((tierList) =>
-    keyVariants(tierList?.title).some((key) => genreKeys.has(key)),
-  );
-  if (genre?.slug && match?.id) {
-    tierListByGenreSlug.set(genre.slug, {
-      id: match.id,
-      title: match.title ?? genre.name,
+  const matching = matchingTierLists(genre?.name, tierLists ?? []).filter((tierList) => tierList?.id);
+  if (genre?.slug && matching.length) {
+    tierListsByGenreSlug.set(genre.slug, {
+      ids: matching.map((tierList) => tierList.id),
+      title: matching[0].title ?? genre.name,
       genreName: genre.name,
     });
   }
 }
-const gamesByGenreSlug = new Map();
-for (const game of games ?? []) {
-  const slugs = (game.genres ?? []).map((entry) => entry?.genres_id?.slug).filter(Boolean);
-  for (const slug of slugs) {
-    if (!gamesByGenreSlug.has(slug)) gamesByGenreSlug.set(slug, new Set());
-    gamesByGenreSlug.get(slug).add(game.id);
-  }
-}
 const COMPLETED_GAMES_TIER_LIST_ID = 10;
 const relevantTierListIds = Array.from(new Set([
-  ...Array.from(tierListByGenreSlug.values()).map((item) => item.id),
+  ...Array.from(tierListsByGenreSlug.values()).flatMap((item) => item.ids),
   COMPLETED_GAMES_TIER_LIST_ID,
 ]));
 const tierEntries = relevantTierListIds.length
@@ -875,23 +851,25 @@ for (const entry of tierEntries ?? []) {
   if (!gameIdsByTierListId.has(tierListId)) gameIdsByTierListId.set(tierListId, new Set());
   gameIdsByTierListId.get(tierListId).add(gameId);
 }
-const genreTierCoverageEntries = Array.from(tierListByGenreSlug.entries())
-  .map(([genreSlug, info]) => {
-    const genreGameIds = gamesByGenreSlug.get(genreSlug) ?? new Set();
-    const inTierIds = gameIdsByTierListId.get(info.id) ?? new Set();
-    let missingCount = 0;
-    for (const gameId of genreGameIds) {
-      if (!inTierIds.has(gameId)) missingCount += 1;
-    }
-    return {
-      genreSlug,
-      genreName: info.genreName,
-      tierListTitle: info.title,
-      missingCount,
-    };
-  })
+const inTierIdsFor = (tierListIds) =>
+  new Set(tierListIds.flatMap((tierListId) => Array.from(gameIdsByTierListId.get(tierListId) ?? [])));
+const genreTierCoverageEntries = Array.from(tierListsByGenreSlug.entries())
+  .map(([genreSlug, info]) => ({
+    genreSlug,
+    genreName: info.genreName,
+    tierListTitle: info.title,
+    missingCount: gamesMissingFromTierLists(games ?? [], genreSlug, inTierIdsFor(info.ids)).length,
+  }))
   .filter((entry) => entry.missingCount > 0)
   .sort((a, b) => compareLabels(a.genreName, b.genreName));
+const avnTierLists = tierListsByGenreSlug.get("avn");
+const avnTrackedProgressTierGapEntry = avnTierLists
+  ? [{
+      label: tierGapLabel(avnTierLists.title, avnTierLists.genreName, "Tracked Progress"),
+      href: "/filters/misc/avn-not-in-tier-tracked-progress/index.html",
+      count: gamesMissingFromTierLists(games ?? [], "avn", inTierIdsFor(avnTierLists.ids), isTrackedProgressGame).length,
+    }]
+  : [];
 const completedInTierIds = gameIdsByTierListId.get(COMPLETED_GAMES_TIER_LIST_ID) ?? new Set();
 const completedNotInTierCount = (games ?? []).filter(
   (game) => game.player_status === "completed" && !completedInTierIds.has(game.id),
@@ -1082,8 +1060,9 @@ const miscFilterEntries = [
     href: `/filters/misc/walkthrough/${entry.kind}/index.html`,
     count: entry.count,
   })),
+  ...avnTrackedProgressTierGapEntry,
   ...genreTierCoverageEntries.map((entry) => ({
-    label: `Tier List: ${entry.tierListTitle} - Missing + Genre: ${entry.genreName}`,
+    label: tierGapLabel(entry.tierListTitle, entry.genreName),
     href: `/filters/misc/genre-not-in-tier/${entry.genreSlug}/index.html`,
     count: entry.missingCount,
   })),
@@ -1185,8 +1164,9 @@ const dataCurationFilterEntries = [
   { label: "Section Data Present + Currently Complete + Linear + No Current Section", href: "/filters/section-style/linear-currently-complete-no-current-section/index.html", count: linearCurrentlyCompleteNoCurrentSectionCount },
   { label: "Section Data Present + Currently Complete + Linear + Not Last Section Row", href: "/filters/section-style/linear-currently-complete-not-last-section-row/index.html", count: linearCurrentlyCompleteBeforeLastSectionCount },
   { label: "Section Data Present + Currently Complete", href: "/filters/section-data/present/currently-complete/index.html", count: sectionDataCurrentlyCompleteCount },
+  ...avnTrackedProgressTierGapEntry,
   ...genreTierCoverageEntries.map((entry) => ({
-    label: `Tier List: ${entry.tierListTitle} - Missing + Genre: ${entry.genreName}`,
+    label: tierGapLabel(entry.tierListTitle, entry.genreName),
     href: `/filters/misc/genre-not-in-tier/${entry.genreSlug}/index.html`,
     count: entry.missingCount,
   })),
