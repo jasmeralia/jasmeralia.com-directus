@@ -6,7 +6,6 @@
 - `site/`: Astro project source (static build)
 - `docker-compose.yml`: local/TrueNAS stack definition (if present)
 - `CHANGELOG.md`: change log for Astro project changes
-- `mcp/plans/` and `mcp/reports/`: retained design notes and review artifacts
 
 ## Secrets
 
