@@ -65,7 +65,9 @@ The `../jasmeralia.com-mcp-scripts/.claude/skills/game-sections-lookup/` skill r
 
 For story expansions and DLC, give each main game or expansion its own `game_sections.category` while keeping section numbers globally unique in play order. Use source wording for the names (for example, `Dragon Age: Origins` and `Awakening`, or `Shadows of Undrentide` and `Hordes of the Underdark`). Do not create bundle members solely for DLC.
 
-Genre superset relationships are virtual site behavior configured in `site/src/lib/genre-supersets.ts` (currently AVN -> Visual Novel and ARPG/CRPG/JRPG -> RPG). Apply them in code for genre membership, counts, routes, and filters; do not add inherited `games_genres` rows to Directus. Distinct genre displays may continue to suppress a superset label when a more specific subset label is present.
+Genre superset relationships are virtual site behavior configured in `site/src/lib/genre-supersets.ts` (currently AVN -> Visual Novel and ARPG/CRPG/JRPG -> RPG). Apply them in code for genre membership, counts, routes, and filters; do not add inherited `games_genres` rows to Directus. Distinct genre displays may continue to suppress a superset label when a more specific subset label is present. In the filter combinations that pair a genre with something else (engine, game status, play status, section style), a superset genre with no matches of its own is neither listed nor built (`isRedundantSupersetGenre`), because its list would repeat the sub-genre's; build those routes and index entries through `genreCombos` and that check.
+
+"Tier List: <list> - Missing + Genre: <genre>" filters share `site/src/lib/tier-coverage.ts` (matching a genre to its tier lists, selecting the missing games, the label) and `site/src/components/TierMissingGames.astro` (the page body). Add a narrower variant by passing that component a `condition`, as `filters/misc/avn-not-in-tier-tracked-progress.astro` does.
 
 ## Progress displays
 

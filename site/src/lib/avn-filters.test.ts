@@ -6,6 +6,7 @@ import {
   isBacklogGameExcludingOnHold,
   isCurrentlyCompleteGame,
   isIncompleteGame,
+  isTrackedProgressGame,
 } from "./avn-filters";
 
 describe("isIncompleteGame", () => {
@@ -71,6 +72,22 @@ describe("isCurrentlyCompleteGame", () => {
 
   it("does not look at the release status", () => {
     expect(isCurrentlyCompleteGame({ player_status: "completed", game_status: "unreleased" })).toBe(true);
+  });
+});
+
+describe("isTrackedProgressGame", () => {
+  it("matches completed, waiting_for_update, in_progress and on_hold", () => {
+    for (const player_status of ["completed", "waiting_for_update", "in_progress", "on_hold"]) {
+      expect(isTrackedProgressGame({ player_status })).toBe(true);
+    }
+    for (const player_status of ["not_started", "plan_to_play", "did_not_finish", null, undefined]) {
+      expect(isTrackedProgressGame({ player_status })).toBe(false);
+    }
+    expect(isTrackedProgressGame(null)).toBe(false);
+  });
+
+  it("does not look at the release status", () => {
+    expect(isTrackedProgressGame({ player_status: "on_hold", game_status: "abandoned" })).toBe(true);
   });
 });
 

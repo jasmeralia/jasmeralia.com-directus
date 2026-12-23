@@ -1,0 +1,12 @@
+---
+import TierMissingGames from "../../../components/TierMissingGames.astro";
+import { isTrackedProgressGame } from "../../../lib/avn-filters";
+
+const condition = {
+  label: "Tracked Progress",
+  description: "AVNs that are completed, waiting for an update, in progress or on hold, and are not in the AVN tier list.",
+  matches: isTrackedProgressGame,
+};
+---
+
+<TierMissingGames genre="avn" csvName="avn-missing-from-tier-list-tracked-progress.csv" condition={condition} />
