@@ -18,6 +18,8 @@ import {
   classifyWalkthroughValue,
   type WalkthroughKind,
 } from "../../lib/walkthrough-link";
+import CollapsibleGroup from "../../components/CollapsibleGroup.astro";
+import GroupToggleControls from "../../components/GroupToggleControls.astro";
 
 const engines = await directusFetchItems("engines", {
   fields: ["slug", "title", "engine_type"],
@@ -1199,14 +1201,6 @@ const genreStatusEntriesForDisplay = genreStatusEntries.filter((entry) => entry.
 const genrePlayedEntriesForDisplay = genrePlayedEntries.filter((entry) => entry.genre !== "unknown");
 const sectionDataGenreEntriesForDisplay = sectionDataGenreEntries.filter((entry) => entry.genre !== "unknown");
 const sectionStyleGenreEntriesForDisplay = sectionStyleGenreEntries.filter((entry) => entry.genre !== "unknown");
-const dataCurationCount = dataCurationFilterEntries.length;
-const miscCount = miscFilterEntriesForDisplay.length;
-const contentRatingSectionTotal =
-  contentRatingEntries.length +
-  contentRatingSectionStyleEntries.length +
-  contentRatingGameStatusEntries.length +
-  contentRatingPlayedEntries.length;
-const sectionStyleSectionTotal = sectionStyleEntries.length + sectionStyleGenreEntriesForDisplay.length;
 const chartCount = [
   platformPieSegments,
   platformExclusivePieSegments,
@@ -1215,583 +1209,571 @@ const chartCount = [
   devLinkPieSegments,
   nsfwPieSegments,
 ].filter((segments) => segments.length > 0).length;
+type FilterEntry = { href: string; label: string; countText: string; sortCount: number };
+type FilterSection = { title?: string; note?: string; entries: FilterEntry[] };
+type FilterGroup = { id: string; title: string; unit: "filters" | "combinations"; sections: FilterSection[] };
+
+type CountedEntry = { count: number; totalCount?: number; exclusiveCount?: number };
+
+/** `distinct` is set for superset genres, which also count games of their subsets. */
+const filterEntry = (href: string, label: string, source: CountedEntry, distinct = false): FilterEntry => ({
+  href,
+  label,
+  countText: distinct
+    ? `${source.count} distinct, ${source.totalCount} total`
+    : source.exclusiveCount !== undefined
+      ? `${source.count} total, ${source.exclusiveCount} exclusive`
+      : `${source.count}`,
+  sortCount: source.totalCount ?? source.count,
+});
+
+const ONE_STATUS_NOTE = (subject: string) => `Combinations with only one status per ${subject} are hidden.`;
+const SUPERSET_NOTE = "Superset genres with zero distinct matches are hidden.";
+
+const filterGroups: FilterGroup[] = [
+  {
+    id: "content-rating",
+    title: "Content Rating",
+    unit: "filters",
+    sections: [
+      {
+        title: "Content Rating",
+        entries: contentRatingEntries.map((entry) =>
+          filterEntry(`/filters/content-rating/${entry.rating}/index.html`, entry.label, entry)),
+      },
+      {
+        title: "Content Rating + Section Style",
+        entries: contentRatingSectionStyleEntries.map((entry) =>
+          filterEntry(`/filters/content-rating/${entry.rating}/section_style/${entry.style}/index.html`, `${entry.ratingLabel} + ${entry.styleLabel}`, entry)),
+      },
+      {
+        title: "Content Rating + Game Status",
+        entries: contentRatingGameStatusEntries.map((entry) =>
+          filterEntry(`/filters/content-rating/${entry.rating}/game_status/${entry.status}/index.html`, `${entry.ratingLabel} + ${entry.statusLabel}`, entry)),
+      },
+      {
+        title: "Content Rating + Played Status",
+        note: "Combinations with no games are hidden.",
+        entries: contentRatingPlayedEntries.map((entry) =>
+          filterEntry(`/filters/content-rating/${entry.rating}/played_status/${entry.status}/index.html`, `${entry.ratingLabel} + ${entry.statusLabel}`, entry)),
+      },
+    ],
+  },
+  {
+    id: "developer-game-status",
+    title: "Developer + Game Status",
+    unit: "combinations",
+    sections: [{
+      note: ONE_STATUS_NOTE("developer"),
+      entries: developerStatusEntriesForDisplay.map((entry) =>
+        filterEntry(`/filters/developer/${entry.developer}/game_status/${entry.status}/index.html`, `${entry.developerLabel} + ${entry.statusLabel}`, entry)),
+    }],
+  },
+  {
+    id: "developer-played-status",
+    title: "Developer + Played Status",
+    unit: "combinations",
+    sections: [{
+      note: ONE_STATUS_NOTE("developer"),
+      entries: developerPlayedEntriesForDisplay.map((entry) =>
+        filterEntry(`/filters/developer/${entry.developer}/played_status/${entry.status}/index.html`, `${entry.developerLabel} + ${entry.statusLabel}`, entry)),
+    }],
+  },
+  {
+    id: "engine-game-status",
+    title: "Engine + Game Status",
+    unit: "combinations",
+    sections: [{
+      note: ONE_STATUS_NOTE("engine"),
+      entries: engineStatusEntriesForDisplay.map((entry) =>
+        filterEntry(`/filters/engine/${entry.engine}/game_status/${entry.status}/index.html`, `${entry.engineLabel} + ${entry.statusLabel}`, entry)),
+    }],
+  },
+  {
+    id: "engine-genre",
+    title: "Engine + Genre",
+    unit: "combinations",
+    sections: [{
+      note: "Superset genres with zero distinct matches are hidden.",
+      entries: engineGenreEntriesForDisplay.map((entry) =>
+        filterEntry(`/filters/engine/${entry.engine}/genre/${entry.genre}/index.html`, `${entry.engineLabel} + Genre: ${entry.genreLabel}`, entry, isSupersetGenre(entry.genre))),
+    }],
+  },
+  {
+    id: "engine-played-status",
+    title: "Engine + Played Status",
+    unit: "combinations",
+    sections: [{
+      note: ONE_STATUS_NOTE("engine"),
+      entries: enginePlayedEntriesForDisplay.map((entry) =>
+        filterEntry(`/filters/engine/${entry.engine}/played_status/${entry.status}/index.html`, `${entry.engineLabel} + ${entry.statusLabel}`, entry)),
+    }],
+  },
+  {
+    id: "game-status-played-status",
+    title: "Game Status + Played Status",
+    unit: "combinations",
+    sections: [{
+      entries: gameStatusPlayedEntries.map((entry) =>
+        filterEntry(`/filters/game_status/${entry.gameStatus}/played_status/${entry.playerStatus}/index.html`, `${entry.gameStatusLabel} + ${entry.playerStatusLabel}`, entry)),
+    }],
+  },
+  {
+    id: "genre-game-status",
+    title: "Genre + Game Status",
+    unit: "combinations",
+    sections: [{
+      note: `${ONE_STATUS_NOTE("genre")} ${SUPERSET_NOTE}`,
+      entries: genreStatusEntriesForDisplay.map((entry) =>
+        filterEntry(`/filters/genre/${entry.genre}/game_status/${entry.status}/index.html`, `${entry.genreLabel} + ${entry.statusLabel}`, entry, isSupersetGenre(entry.genre))),
+    }],
+  },
+  {
+    id: "genre-played-status",
+    title: "Genre + Played Status",
+    unit: "combinations",
+    sections: [{
+      note: `${ONE_STATUS_NOTE("genre")} ${SUPERSET_NOTE}`,
+      entries: genrePlayedEntriesForDisplay.map((entry) =>
+        filterEntry(`/filters/genre/${entry.genre}/played_status/${entry.status}/index.html`, `${entry.genreLabel} + ${entry.statusLabel}`, entry, isSupersetGenre(entry.genre))),
+    }],
+  },
+  {
+    id: "misc",
+    title: "Misc",
+    unit: "filters",
+    sections: [{
+      entries: miscFilterEntriesForDisplay.map((entry) => filterEntry(entry.href, entry.label, entry)),
+    }],
+  },
+  {
+    id: "section-data-genre",
+    title: "Section Data + Genre",
+    unit: "combinations",
+    sections: [{
+      note: "Whether a game has any chapter/act/episode/mission data recorded, crossed with genre. Superset genres may include games from more specific genres.",
+      entries: sectionDataGenreEntriesForDisplay.map((entry) =>
+        filterEntry(`/filters/section-data/${entry.state}/genre/${entry.genre}/index.html`, `Section Data ${entry.stateLabel} + Genre: ${entry.genreLabel}`, entry, isSupersetGenre(entry.genre))),
+    }],
+  },
+  {
+    id: "section-data-played-status",
+    title: "Section Data + Played Status",
+    unit: "combinations",
+    sections: [{
+      note: "Whether a game has any chapter/act/episode/mission data recorded, crossed with played status.",
+      entries: sectionDataPlayedEntries.map((entry) =>
+        filterEntry(
+          `/filters/section-data/${entry.state}/played_status/${entry.status}/index.html`,
+          entry.status === "started" ? "Section Data Missing + Started" : `Section Data ${entry.stateLabel} + ${entry.statusLabel}`,
+          entry,
+        )),
+    }],
+  },
+  {
+    id: "section-style",
+    title: "Section Style",
+    unit: "filters",
+    sections: [
+      {
+        title: "Section Style",
+        entries: sectionStyleEntries.map((entry) =>
+          filterEntry(`/filters/section-style/${entry.style}/index.html`, entry.label, entry)),
+      },
+      {
+        title: "Section Style + Genre",
+        note: SUPERSET_NOTE,
+        entries: sectionStyleGenreEntriesForDisplay.map((entry) =>
+          filterEntry(`/filters/section-style/${entry.style}/genre/${entry.genre}/index.html`, `${entry.styleLabel} + Genre: ${entry.genreLabel}`, entry, isSupersetGenre(entry.genre))),
+      },
+    ],
+  },
+  {
+    id: "data-curation-review",
+    title: "Data Curation Review",
+    unit: "filters",
+    sections: [{
+      note: "Filters for missing, unknown, inconsistent, or incomplete game and developer data.",
+      entries: dataCurationFilterEntries.map((entry) => filterEntry(entry.href, entry.label, entry)),
+    }],
+  },
+];
+const entryCount = (group: FilterGroup) => group.sections.reduce((total, section) => total + section.entries.length, 0);
+const totalEntryCount = filterGroups.reduce((total, group) => total + entryCount(group), 0);
 ---
 
 <BaseLayout title="Filters">
   <div slot="head">
     <style>
       main{max-width:980px;margin:0 auto;padding:24px;}
-      ul{list-style:disc;padding-left:20px;}
+      /* Several elements below set `display`, which would otherwise beat `hidden`. */
+      main [hidden]{display:none !important;}
       .panel{background:#111;border:1px solid #222;border-radius:12px;padding:16px;margin-bottom:16px;}
       .panel a{color:#9aa6ff;}
       .panel a:visited{color:#9aa6ff;}
-      .panel h3{margin:16px 0 8px 0;font-size:.95rem;opacity:.85;}
-      .filter-group-controls,.filter-group-tools{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:8px 0;}
-      .filter-group-tools{font-size:.85rem;}
-      .filter-group-tools label{opacity:.8;}
-      .filter-group-controls button,.filter-group-tools button,.filter-group-tools select{background:#1b1b2b;color:#eaeaea;border:1px solid #45455b;border-radius:6px;padding:6px 9px;font:inherit;}
-      .filter-group-tools select{padding:5px 8px;}
-      .filter-group[data-collapsed="true"]>:not(h2):not(.filter-group-tools){display:none;}
+      .label{opacity:.7;font-size:.85rem;text-transform:uppercase;letter-spacing:.08em;}
+      .page-title{margin:0 0 4px;}
+      .page-intro{margin:0 0 16px;opacity:.7;}
+
+      .search-label{display:block;margin-bottom:6px;}
+      .search-row{display:flex;gap:8px;}
+      .filter-search{flex:1;min-width:0;box-sizing:border-box;background:#1a1a2e;border:1px solid #2a2a3a;border-radius:8px;color:#eaeaea;font:inherit;padding:10px 12px;}
+      .filter-search:focus{border-color:#8c58ff;outline:2px solid #8c58ff;outline-offset:0;}
+      .filter-search::-webkit-search-cancel-button{display:none;}
+      .plain-button{border:1px solid #555;border-radius:5px;background:#222;color:#eaeaea;cursor:pointer;font:inherit;padding:.25rem .8rem;}
+      .plain-button:focus-visible{outline:2px solid #8c58ff;outline-offset:2px;}
+      .toolbar-row{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:.6rem;margin-top:12px;}
+      .search-status{opacity:.75;font-size:.9rem;}
+
+      .jump-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:6px;list-style:none;margin:10px 0 0;padding:0;}
+      .jump-grid a{display:flex;justify-content:space-between;align-items:center;gap:8px;height:100%;box-sizing:border-box;padding:6px 10px;border:1px solid #292929;border-radius:8px;background:#0b0b0b;text-decoration:none;}
+      .jump-grid a:hover{border-color:#8c58ff;}
+
+      :global([data-filter-group]){scroll-margin-top:calc(var(--nav-height, 80px) + 8px);}
+      .section-note{margin:.6rem 0 0;opacity:.7;font-size:.9rem;}
+      .sort-controls{margin:.6rem 0 0;}
+      .sort-label{font-size:.85rem;opacity:.7;}
+      .section-title{margin:1rem 0 0;font-size:.95rem;opacity:.85;}
+      .filter-entries{list-style:none;margin:.5rem 0 0;padding:0;columns:2 20rem;column-gap:16px;}
+      .filter-entries li{break-inside:avoid;border-bottom:1px solid #1d1d1d;}
+      .filter-entries a{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:7px 6px;border-radius:5px;text-decoration:none;}
+      .filter-entries a:hover{background:#1a1a2e;}
+      .filter-entries a:focus-visible,.jump-grid a:focus-visible{outline:2px solid #8c58ff;outline-offset:-2px;}
+      .filter-label{min-width:0;overflow-wrap:anywhere;}
+      .filter-count{flex-shrink:0;max-width:50%;text-align:right;color:#b8b8c4;background:#1b1b24;border-radius:999px;padding:1px 9px;font-size:.78rem;font-variant-numeric:tabular-nums;}
+      .empty-note{opacity:.7;}
       .jump-top{margin:12px 0 0;font-size:.85rem;opacity:.8;text-align:right;}
+      .no-results{text-align:center;padding:24px 8px;}
+      .no-results p{margin:0 0 12px;overflow-wrap:anywhere;}
+
       .pie-grid :global(.pie-wrap){display:flex;justify-content:center;padding-top:45px;padding-bottom:45px;}
       .pie-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px;margin-top:16px;}
       .pie-grid :global(.pie-panel){background:#151515;border:1px solid #252525;border-radius:10px;padding:12px 48px;}
       .pie-grid :global(.pie-panel h3){margin:0 0 8px 0;font-size:1rem;}
       .pie-grid :global(.pie){width:220px;height:220px;border-radius:50%;border:1px solid #2b2b2b;background:#222;display:block;overflow:visible;}
-      @media(max-width:700px){.pie-grid{grid-template-columns:minmax(0,1fr);}.pie-grid :global(.pie-panel){padding-inline:12px;}}
+      @media(max-width:700px){
+        main{padding:12px;}
+        .panel{padding:12px;}
+        .pie-grid{grid-template-columns:minmax(0,1fr);}
+        .pie-grid :global(.pie-panel){padding-inline:12px;}
+        .jump-grid{grid-template-columns:repeat(2,minmax(0,1fr));}
+        .jump-grid a{font-size:.85rem;}
+      }
     </style>
   </div>
   <main id="top">
-    <div class="panel">
-      <h1>Filters</h1>
-      <p>Composite filter pages generated at build time.</p>
-      <div class="filter-group-controls" aria-label="Filter group controls">
-        <button type="button" id="expand-filter-groups">Expand all groups</button>
-        <button type="button" id="collapse-filter-groups">Collapse all groups</button>
+    <h1 class="page-title">Filters</h1>
+    <p class="page-intro">Composite filter pages generated at build time.</p>
+
+    <div class="panel" role="search">
+      <label class="label search-label" for="filter-search">Search filters</label>
+      <div class="search-row">
+        <input type="search" id="filter-search" class="filter-search" placeholder="e.g. harem completed" autocomplete="off" spellcheck="false" enterkeyhint="search" />
+        <button type="button" class="plain-button" id="filter-search-clear" hidden>Clear</button>
+      </div>
+      <div class="toolbar-row">
+        <GroupToggleControls label="Expand or collapse filter groups" />
+        <span class="search-status" id="filter-search-status" aria-live="polite">{totalEntryCount} filters</span>
       </div>
     </div>
-    <div class="panel">
-      <h2>Jump to Section</h2>
-      <ul>
-        <li><a href="#content-rating">Content Rating ({contentRatingSectionTotal})</a></li>
-        <li><a href="#developer-game-status">Developer + Game Status ({developerStatusEntriesForDisplay.length})</a></li>
-        <li><a href="#developer-played-status">Developer + Played Status ({developerPlayedEntriesForDisplay.length})</a></li>
-        <li><a href="#engine-game-status">Engine + Game Status ({engineStatusEntriesForDisplay.length})</a></li>
-        <li><a href="#engine-genre">Engine + Genre ({engineGenreEntriesForDisplay.length})</a></li>
-        <li><a href="#engine-played-status">Engine + Played Status ({enginePlayedEntriesForDisplay.length})</a></li>
-        <li><a href="#game-status-played-status">Game Status + Played Status ({gameStatusPlayedEntries.length})</a></li>
-        <li><a href="#genre-game-status">Genre + Game Status ({genreStatusEntriesForDisplay.length})</a></li>
-        <li><a href="#genre-played-status">Genre + Played Status ({genrePlayedEntriesForDisplay.length})</a></li>
-        <li><a href="#misc">Misc ({miscCount})</a></li>
-        <li><a href="#section-data-genre">Section Data + Genre ({sectionDataGenreEntriesForDisplay.length})</a></li>
-        <li><a href="#section-data-played-status">Section Data + Played Status ({sectionDataPlayedEntries.length})</a></li>
-        <li><a href="#section-style">Section Style ({sectionStyleSectionTotal})</a></li>
-        <li><a href="#data-curation-review">Data Curation Review ({dataCurationCount})</a></li>
-        <li><a href="#charts">Charts ({chartCount})</a></li>
-      </ul>
-    </div>
-    <div class="panel" id="content-rating">
-      <h2>Content Rating ({contentRatingEntries.length} filters)</h2>
-      <ul>
-        {contentRatingEntries.map((entry) => (
-          <li data-result-count={"totalCount" in entry ? entry.totalCount : entry.count}>
-            <a href={`/filters/content-rating/${entry.rating}/index.html`}>{entry.label}</a>
-            <span style="opacity:.7;"> ({entry.count})</span>
-          </li>
+
+    <nav class="panel" id="filter-jump" aria-label="Jump to section">
+      <div class="label">Jump to section</div>
+      <ul class="jump-grid">
+        {filterGroups.map((group) => (
+          <li><a href={`#${group.id}`}><span>{group.title}</span><span class="filter-count">{entryCount(group)}</span></a></li>
         ))}
+        <li><a href="#charts"><span>Charts</span><span class="filter-count">{chartCount}</span></a></li>
       </ul>
-      <h3>Content Rating + Section Style ({contentRatingSectionStyleEntries.length} combinations)</h3>
-      {contentRatingSectionStyleEntries.length === 0 ? (
-        <p>No combinations yet.</p>
-      ) : (
-        <ul>
-          {contentRatingSectionStyleEntries.map((entry) => (
-            <li data-result-count={"totalCount" in entry ? entry.totalCount : entry.count}>
-              <a href={`/filters/content-rating/${entry.rating}/section_style/${entry.style}/index.html`}>{entry.ratingLabel} + {entry.styleLabel}</a>
-              <span style="opacity:.7;"> ({entry.count})</span>
-            </li>
-          ))}
-        </ul>
-      )}
-      <h3>Content Rating + Game Status ({contentRatingGameStatusEntries.length} combinations)</h3>
-      {contentRatingGameStatusEntries.length === 0 ? (
-        <p>No combinations yet.</p>
-      ) : (
-        <ul>
-          {contentRatingGameStatusEntries.map((entry) => (
-            <li data-result-count={"totalCount" in entry ? entry.totalCount : entry.count}>
-              <a href={`/filters/content-rating/${entry.rating}/game_status/${entry.status}/index.html`}>{entry.ratingLabel} + {entry.statusLabel}</a>
-              <span style="opacity:.7;"> ({entry.count})</span>
-            </li>
-          ))}
-        </ul>
-      )}
-      <h3>Content Rating + Played Status ({contentRatingPlayedEntries.length} combinations)</h3>
-      <p style="opacity:.7;margin-top:-8px;">Combinations with no games are hidden.</p>
-      {contentRatingPlayedEntries.length === 0 ? (
-        <p>No combinations yet.</p>
-      ) : (
-        <ul>
-          {contentRatingPlayedEntries.map((entry) => (
-            <li data-result-count={"totalCount" in entry ? entry.totalCount : entry.count}>
-              <a href={`/filters/content-rating/${entry.rating}/played_status/${entry.status}/index.html`}>{entry.ratingLabel} + {entry.statusLabel}</a>
-              <span style="opacity:.7;"> ({entry.count})</span>
-            </li>
-          ))}
-        </ul>
-      )}
-      <p class="jump-top"><a href="#top">↑ Jump to top</a></p>
+    </nav>
+
+    <div class="panel no-results" id="filter-no-results" hidden>
+      <p>No filters match "<span id="filter-no-results-query"></span>".</p>
+      <button type="button" class="plain-button" id="filter-no-results-clear">Clear search</button>
     </div>
-    <div class="panel" id="developer-game-status">
-      <h2>Developer + Game Status ({developerStatusEntriesForDisplay.length} combinations)</h2>
-      <p style="opacity:.7;margin-top:-8px;">Combinations with only one status per developer are hidden.</p>
-      {developerStatusEntriesForDisplay.length === 0 ? (
-        <p>No combinations yet.</p>
-      ) : (
-        <ul>
-          {developerStatusEntriesForDisplay.map((entry) => (
-            <li data-result-count={"totalCount" in entry ? entry.totalCount : entry.count}>
-              <a href={`/filters/developer/${entry.developer}/game_status/${entry.status}/index.html`}>{entry.developerLabel} + {entry.statusLabel}</a>
-              <span style="opacity:.7;"> ({entry.count})</span>
-            </li>
-          ))}
-        </ul>
-      )}
-      <p class="jump-top"><a href="#top">↑ Jump to top</a></p>
-    </div>
-    <div class="panel" id="developer-played-status">
-      <h2>Developer + Played Status ({developerPlayedEntriesForDisplay.length} combinations)</h2>
-      <p style="opacity:.7;margin-top:-8px;">Combinations with only one status per developer are hidden.</p>
-      {developerPlayedEntriesForDisplay.length === 0 ? (
-        <p>No combinations yet.</p>
-      ) : (
-        <ul>
-          {developerPlayedEntriesForDisplay.map((entry) => (
-            <li data-result-count={"totalCount" in entry ? entry.totalCount : entry.count}>
-              <a href={`/filters/developer/${entry.developer}/played_status/${entry.status}/index.html`}>{entry.developerLabel} + {entry.statusLabel}</a>
-              <span style="opacity:.7;"> ({entry.count})</span>
-            </li>
-          ))}
-        </ul>
-      )}
-      <p class="jump-top"><a href="#top">↑ Jump to top</a></p>
-    </div>
-    <div class="panel" id="engine-game-status">
-      <h2>Engine + Game Status ({engineStatusEntriesForDisplay.length} combinations)</h2>
-      <p style="opacity:.7;margin-top:-8px;">Combinations with only one status per engine are hidden.</p>
-      {engineStatusEntriesForDisplay.length === 0 ? (
-        <p>No combinations yet.</p>
-      ) : (
-        <ul>
-          {engineStatusEntriesForDisplay.map((entry) => (
-            <li data-result-count={"totalCount" in entry ? entry.totalCount : entry.count}>
-              <a href={`/filters/engine/${entry.engine}/game_status/${entry.status}/index.html`}>{entry.engineLabel} + {entry.statusLabel}</a>
-              <span style="opacity:.7;"> ({entry.count})</span>
-            </li>
-          ))}
-        </ul>
-      )}
-      <p class="jump-top"><a href="#top">↑ Jump to top</a></p>
-    </div>
-    <div class="panel" id="engine-genre">
-      <h2>Engine + Genre ({engineGenreEntriesForDisplay.length} combinations)</h2>
-      <p style="opacity:.7;margin-top:-8px;">Superset genres with zero distinct matches are hidden.</p>
-      {engineGenreEntriesForDisplay.length === 0 ? (
-        <p>No combinations yet.</p>
-      ) : (
-        <ul>
-          {engineGenreEntriesForDisplay.map((entry) => (
-            <li data-result-count={"totalCount" in entry ? entry.totalCount : entry.count}>
-              <a href={`/filters/engine/${entry.engine}/genre/${entry.genre}/index.html`}>{entry.engineLabel} + Genre: {entry.genreLabel}</a>
-              {isSupersetGenre(entry.genre) ? (
-                <span style="opacity:.7;"> ({entry.count} distinct, {entry.totalCount} total)</span>
-              ) : (
-                <span style="opacity:.7;"> ({entry.count})</span>
-              )}
-            </li>
-          ))}
-        </ul>
-      )}
-      <p class="jump-top"><a href="#top">↑ Jump to top</a></p>
-    </div>
-    <div class="panel" id="engine-played-status">
-      <h2>Engine + Played Status ({enginePlayedEntriesForDisplay.length} combinations)</h2>
-      <p style="opacity:.7;margin-top:-8px;">Combinations with only one status per engine are hidden.</p>
-      {enginePlayedEntriesForDisplay.length === 0 ? (
-        <p>No combinations yet.</p>
-      ) : (
-        <ul>
-          {enginePlayedEntriesForDisplay.map((entry) => (
-            <li data-result-count={"totalCount" in entry ? entry.totalCount : entry.count}>
-              <a href={`/filters/engine/${entry.engine}/played_status/${entry.status}/index.html`}>{entry.engineLabel} + {entry.statusLabel}</a>
-              <span style="opacity:.7;"> ({entry.count})</span>
-            </li>
-          ))}
-        </ul>
-      )}
-      <p class="jump-top"><a href="#top">↑ Jump to top</a></p>
-    </div>
-    <div class="panel" id="game-status-played-status">
-      <h2>Game Status + Played Status ({gameStatusPlayedEntries.length} combinations)</h2>
-      {gameStatusPlayedEntries.length === 0 ? (
-        <p>No combinations yet.</p>
-      ) : (
-        <ul>
-          {gameStatusPlayedEntries.map((entry) => (
-            <li data-result-count={"totalCount" in entry ? entry.totalCount : entry.count}>
-              <a href={`/filters/game_status/${entry.gameStatus}/played_status/${entry.playerStatus}/index.html`}>{entry.gameStatusLabel} + {entry.playerStatusLabel}</a>
-              <span style="opacity:.7;"> ({entry.count})</span>
-            </li>
-          ))}
-        </ul>
-      )}
-      <p class="jump-top"><a href="#top">↑ Jump to top</a></p>
-    </div>
-    <div class="panel" id="genre-game-status">
-      <h2>Genre + Game Status ({genreStatusEntriesForDisplay.length} combinations)</h2>
-      <p style="opacity:.7;margin-top:-8px;">Combinations with only one status per genre are hidden. Superset genres with zero distinct matches are hidden.</p>
-      {genreStatusEntriesForDisplay.length === 0 ? (
-        <p>No combinations yet.</p>
-      ) : (
-        <ul>
-          {genreStatusEntriesForDisplay.map((entry) => (
-            <li data-result-count={"totalCount" in entry ? entry.totalCount : entry.count}>
-              <a href={`/filters/genre/${entry.genre}/game_status/${entry.status}/index.html`}>{entry.genreLabel} + {entry.statusLabel}</a>
-              {isSupersetGenre(entry.genre) ? (
-                <span style="opacity:.7;"> ({entry.count} distinct, {entry.totalCount} total)</span>
-              ) : (
-                <span style="opacity:.7;"> ({entry.count})</span>
-              )}
-            </li>
-          ))}
-        </ul>
-      )}
-      <p class="jump-top"><a href="#top">↑ Jump to top</a></p>
-    </div>
-    <div class="panel" id="genre-played-status">
-      <h2>Genre + Played Status ({genrePlayedEntriesForDisplay.length} combinations)</h2>
-      <p style="opacity:.7;margin-top:-8px;">Combinations with only one status per genre are hidden. Superset genres with zero distinct matches are hidden.</p>
-      {genrePlayedEntriesForDisplay.length === 0 ? (
-        <p>No combinations yet.</p>
-      ) : (
-        <ul>
-          {genrePlayedEntriesForDisplay.map((entry) => (
-            <li data-result-count={"totalCount" in entry ? entry.totalCount : entry.count}>
-              <a href={`/filters/genre/${entry.genre}/played_status/${entry.status}/index.html`}>{entry.genreLabel} + {entry.statusLabel}</a>
-              {isSupersetGenre(entry.genre) ? (
-                <span style="opacity:.7;"> ({entry.count} distinct, {entry.totalCount} total)</span>
-              ) : (
-                <span style="opacity:.7;"> ({entry.count})</span>
-              )}
-            </li>
-          ))}
-        </ul>
-      )}
-      <p class="jump-top"><a href="#top">↑ Jump to top</a></p>
-    </div>
-    <div class="panel" id="misc">
-      <h2>Misc ({miscCount} combinations)</h2>
-      <ul>
-        {miscFilterEntriesForDisplay.map((entry) => (
-          <li data-result-count={"totalCount" in entry ? entry.totalCount : entry.count}>
-            <a href={entry.href}>{entry.label}</a>
-            {"exclusiveCount" in entry
-              ? <span style="opacity:.7;"> ({entry.count} total, {entry.exclusiveCount} exclusive)</span>
-              : <span style="opacity:.7;"> ({entry.count})</span>
-            }
-          </li>
-        ))}
-      </ul>
-      <p class="jump-top"><a href="#top">↑ Jump to top</a></p>
-    </div>
-    <div class="panel" id="section-data-played-status">
-      <h2>Section Data + Played Status ({sectionDataPlayedEntries.length} combinations)</h2>
-      <p style="opacity:.7;margin-top:-8px;">Whether a game has any chapter/act/episode/mission data recorded, crossed with played status.</p>
-      {sectionDataPlayedEntries.length === 0 ? (
-        <p>No combinations yet.</p>
-      ) : (
-        <ul>
-          {sectionDataPlayedEntries.map((entry) => (
-            <li data-result-count={"totalCount" in entry ? entry.totalCount : entry.count}>
-              <a href={`/filters/section-data/${entry.state}/played_status/${entry.status}/index.html`}>{entry.status === "started" ? "Section Data Missing + Started" : `Section Data ${entry.stateLabel} + ${entry.statusLabel}`}</a>
-              <span style="opacity:.7;"> ({entry.count})</span>
-            </li>
-          ))}
-        </ul>
-      )}
-      <p class="jump-top"><a href="#top">↑ Jump to top</a></p>
-    </div>
-    <div class="panel" id="section-data-genre">
-      <h2>Section Data + Genre ({sectionDataGenreEntriesForDisplay.length} combinations)</h2>
-      <p style="opacity:.7;margin-top:-8px;">Whether a game has any chapter/act/episode/mission data recorded, crossed with genre. Superset genres may include games from more specific genres.</p>
-      {sectionDataGenreEntriesForDisplay.length === 0 ? (
-        <p>No combinations yet.</p>
-      ) : (
-        <ul>
-          {sectionDataGenreEntriesForDisplay.map((entry) => (
-            <li data-result-count={"totalCount" in entry ? entry.totalCount : entry.count}>
-              <a href={`/filters/section-data/${entry.state}/genre/${entry.genre}/index.html`}>Section Data {entry.stateLabel} + Genre: {entry.genreLabel}</a>
-              {isSupersetGenre(entry.genre) ? (
-                <span style="opacity:.7;"> ({entry.count} distinct, {entry.totalCount} total)</span>
-              ) : (
-                <span style="opacity:.7;"> ({entry.count})</span>
-              )}
-            </li>
-          ))}
-        </ul>
-      )}
-      <p class="jump-top"><a href="#top">↑ Jump to top</a></p>
-    </div>
-    <div class="panel" id="section-style">
-      <h2>Section Style ({sectionStyleSectionTotal} filters)</h2>
-      <ul>
-        {sectionStyleEntries.map((entry) => (
-          <li data-result-count={"totalCount" in entry ? entry.totalCount : entry.count}>
-            <a href={`/filters/section-style/${entry.style}/index.html`}>{entry.label}</a>
-            <span style="opacity:.7;"> ({entry.count})</span>
-          </li>
-        ))}
-      </ul>
-      <h3>Section Style + Genre ({sectionStyleGenreEntriesForDisplay.length} combinations)</h3>
-      <p style="opacity:.7;margin-top:-8px;">Superset genres with zero distinct matches are hidden.</p>
-      {sectionStyleGenreEntriesForDisplay.length === 0 ? (
-        <p>No combinations yet.</p>
-      ) : (
-        <ul>
-          {sectionStyleGenreEntriesForDisplay.map((entry) => (
-            <li data-result-count={"totalCount" in entry ? entry.totalCount : entry.count}>
-              <a href={`/filters/section-style/${entry.style}/genre/${entry.genre}/index.html`}>{entry.styleLabel} + Genre: {entry.genreLabel}</a>
-              {isSupersetGenre(entry.genre) ? (
-                <span style="opacity:.7;"> ({entry.count} distinct, {entry.totalCount} total)</span>
-              ) : (
-                <span style="opacity:.7;"> ({entry.count})</span>
-              )}
-            </li>
-          ))}
-        </ul>
-      )}
-      <p class="jump-top"><a href="#top">↑ Jump to top</a></p>
-    </div>
-    <div class="panel" id="data-curation-review">
-      <h2>Data Curation Review ({dataCurationCount} filters)</h2>
-      <p style="opacity:.7;margin-top:-8px;">Filters for missing, unknown, inconsistent, or incomplete game and developer data.</p>
-      {dataCurationFilterEntries.length === 0 ? (
-        <p>No review filters yet.</p>
-      ) : (
-        <ul>
-          {dataCurationFilterEntries.map((entry) => (
-            <li data-result-count={"totalCount" in entry ? entry.totalCount : entry.count}>
-              <a href={entry.href}>{entry.label}</a>
-              <span style="opacity:.7;"> ({entry.count})</span>
-            </li>
-          ))}
-        </ul>
-      )}
-      <p class="jump-top"><a href="#top">↑ Jump to top</a></p>
-    </div>
-    <div class="panel" id="charts">
-      <h2>Charts ({chartCount})</h2>
-      {platformPieSegments.length || platformExclusivePieSegments.length || downloadPlatformCountPieSegments.length || walkthroughPieSegments.length || devLinkPieSegments.length || nsfwPieSegments.length ? (
-        <div class="pie-grid">
-          {platformPieSegments.length ? (
-          <div class="pie-panel">
-            <h3>Download Platform</h3>
-            <div class="pie-wrap">
-              <svg class="pie" viewBox={`0 0 ${pieSize} ${pieSize}`} overflow="visible" role="img" aria-label="Download platform distribution">
-                {platformPieArcs.length === 1 ? (
-                  <circle cx={pieCenter} cy={pieCenter} r={pieRadius} fill={platformPieArcs[0].color}>
-                    <title>{platformPieArcs[0].label} ({platformPieArcs[0].value})</title>
-                  </circle>
-                ) : (
-                  platformPieArcs.map((segment) => (
-                    <path d={describeArc(pieCenter, pieCenter, pieRadius, segment.start, segment.end)} fill={segment.color}>
-                      <title>{segment.label} ({segment.value})</title>
-                    </path>
-                  ))
-                )}
-                {platformLabeledArcs.map((seg) => (
-                  <g>
-                    <text x={seg.lx} y={seg.ly - 7} text-anchor={seg.anchor} dominant-baseline="middle" fill="#ddd" font-size="11">{seg.label}</text>
-                    <text x={seg.lx} y={seg.ly + 7} text-anchor={seg.anchor} dominant-baseline="middle" fill="#aaa" font-size="9.5">{seg.value} · {seg.pct}%</text>
-                  </g>
-                ))}
-              </svg>
+
+    <div class="panel" id="filter-groups">
+      <div class="label">Filter groups</div>
+      {filterGroups.map((group) => (
+        <CollapsibleGroup id={group.id} heading="h2" title={group.title} meta={`${entryCount(group)} ${group.unit}`} data-filter-group data-unit={group.unit}>
+          {entryCount(group) > 1 ? (
+            <div class="section-filter-controls sort-controls" role="group" aria-label={`Sort ${group.title} by result count`}>
+              <span class="sort-label">Sort</span>
+              <button type="button" data-sort="default" aria-pressed="true">Default</button>
+              <button type="button" data-sort="desc" aria-pressed="false">Largest first</button>
+              <button type="button" data-sort="asc" aria-pressed="false">Smallest first</button>
             </div>
-          </div>
           ) : null}
-          {platformExclusivePieSegments.length ? (
-          <div class="pie-panel">
-            <h3>Download Platform (Exclusives)</h3>
-            <div class="pie-wrap">
-              <svg class="pie" viewBox={`0 0 ${pieSize} ${pieSize}`} overflow="visible" role="img" aria-label="Download platform exclusive distribution">
-                {platformExclusivePieArcs.length === 1 ? (
-                  <circle cx={pieCenter} cy={pieCenter} r={pieRadius} fill={platformExclusivePieArcs[0].color}>
-                    <title>{platformExclusivePieArcs[0].label} ({platformExclusivePieArcs[0].value})</title>
-                  </circle>
-                ) : (
-                  platformExclusivePieArcs.map((segment) => (
-                    <path d={describeArc(pieCenter, pieCenter, pieRadius, segment.start, segment.end)} fill={segment.color}>
-                      <title>{segment.label} ({segment.value})</title>
-                    </path>
-                  ))
-                )}
-                {platformExclusiveLabeledArcs.map((seg) => (
-                  <g>
-                    <text x={seg.lx} y={seg.ly - 7} text-anchor={seg.anchor} dominant-baseline="middle" fill="#ddd" font-size="11">{seg.label}</text>
-                    <text x={seg.lx} y={seg.ly + 7} text-anchor={seg.anchor} dominant-baseline="middle" fill="#aaa" font-size="9.5">{seg.value} · {seg.pct}%</text>
-                  </g>
-                ))}
-              </svg>
+          {group.sections.map((section) => (
+            <div data-filter-section>
+              {section.title ? <h3 class="section-title">{section.title} ({section.entries.length})</h3> : null}
+              {section.note ? <p class="section-note">{section.note}</p> : null}
+              {section.entries.length === 0 ? (
+                <p class="empty-note">No combinations yet.</p>
+              ) : (
+                <ul class="filter-entries">
+                  {section.entries.map((entry) => (
+                    <li data-result-count={entry.sortCount}>
+                      <a href={entry.href}><span class="filter-label">{entry.label}</span> <span class="filter-count">{entry.countText}</span></a>
+                    </li>
+                  ))}
+                </ul>
+              )}
             </div>
-          </div>
-          ) : null}
-          {downloadPlatformCountPieSegments.length ? (
-          <div class="pie-panel">
-            <h3>Download Platform Count</h3>
-            <div class="pie-wrap">
-              <svg class="pie" viewBox={`0 0 ${pieSize} ${pieSize}`} overflow="visible" role="img" aria-label="Download platform count distribution">
-                {downloadPlatformCountPieArcs.length === 1 ? (
-                  <circle cx={pieCenter} cy={pieCenter} r={pieRadius} fill={downloadPlatformCountPieArcs[0].color}>
-                    <title>{downloadPlatformCountPieArcs[0].label} ({downloadPlatformCountPieArcs[0].value})</title>
-                  </circle>
-                ) : (
-                  downloadPlatformCountPieArcs.map((segment) => (
-                    <path d={describeArc(pieCenter, pieCenter, pieRadius, segment.start, segment.end)} fill={segment.color}>
-                      <title>{segment.label} ({segment.value})</title>
-                    </path>
-                  ))
-                )}
-                {downloadPlatformCountLabeledArcs.map((seg) => (
-                  <g>
-                    <text x={seg.lx} y={seg.ly - 7} text-anchor={seg.anchor} dominant-baseline="middle" fill="#ddd" font-size="11">{seg.label}</text>
-                    <text x={seg.lx} y={seg.ly + 7} text-anchor={seg.anchor} dominant-baseline="middle" fill="#aaa" font-size="9.5">{seg.value} · {seg.pct}%</text>
-                  </g>
-                ))}
-              </svg>
+          ))}
+          <p class="jump-top"><a href="#top">↑ Jump to top</a></p>
+        </CollapsibleGroup>
+      ))}
+      <CollapsibleGroup id="charts" heading="h2" title="Charts" meta={`${chartCount} charts`} data-filter-group data-unit="charts">
+        {platformPieSegments.length || platformExclusivePieSegments.length || downloadPlatformCountPieSegments.length || walkthroughPieSegments.length || devLinkPieSegments.length || nsfwPieSegments.length ? (
+          <div class="pie-grid">
+            {platformPieSegments.length ? (
+            <div class="pie-panel">
+              <h3>Download Platform</h3>
+              <div class="pie-wrap">
+                <svg class="pie" viewBox={`0 0 ${pieSize} ${pieSize}`} overflow="visible" role="img" aria-label="Download platform distribution">
+                  {platformPieArcs.length === 1 ? (
+                    <circle cx={pieCenter} cy={pieCenter} r={pieRadius} fill={platformPieArcs[0].color}>
+                      <title>{platformPieArcs[0].label} ({platformPieArcs[0].value})</title>
+                    </circle>
+                  ) : (
+                    platformPieArcs.map((segment) => (
+                      <path d={describeArc(pieCenter, pieCenter, pieRadius, segment.start, segment.end)} fill={segment.color}>
+                        <title>{segment.label} ({segment.value})</title>
+                      </path>
+                    ))
+                  )}
+                  {platformLabeledArcs.map((seg) => (
+                    <g>
+                      <text x={seg.lx} y={seg.ly - 7} text-anchor={seg.anchor} dominant-baseline="middle" fill="#ddd" font-size="11">{seg.label}</text>
+                      <text x={seg.lx} y={seg.ly + 7} text-anchor={seg.anchor} dominant-baseline="middle" fill="#aaa" font-size="9.5">{seg.value} · {seg.pct}%</text>
+                    </g>
+                  ))}
+                </svg>
+              </div>
             </div>
-          </div>
-          ) : null}
-          {walkthroughPieSegments.length ? (
-          <div class="pie-panel">
-            <h3>Walkthrough URL Platform</h3>
-            <div class="pie-wrap">
-              <svg class="pie" viewBox={`0 0 ${pieSize} ${pieSize}`} overflow="visible" role="img" aria-label="Walkthrough platform distribution">
-                {walkthroughPieArcs.length === 1 ? (
-                  <circle cx={pieCenter} cy={pieCenter} r={pieRadius} fill={walkthroughPieArcs[0].color}>
-                    <title>{walkthroughPieArcs[0].label} ({walkthroughPieArcs[0].value})</title>
-                  </circle>
-                ) : (
-                  walkthroughPieArcs.map((segment) => (
-                    <path d={describeArc(pieCenter, pieCenter, pieRadius, segment.start, segment.end)} fill={segment.color}>
-                      <title>{segment.label} ({segment.value})</title>
-                    </path>
-                  ))
-                )}
-                {walkthroughLabeledArcs.map((seg) => (
-                  <g>
-                    <text x={seg.lx} y={seg.ly - 7} text-anchor={seg.anchor} dominant-baseline="middle" fill="#ddd" font-size="11">{seg.label}</text>
-                    <text x={seg.lx} y={seg.ly + 7} text-anchor={seg.anchor} dominant-baseline="middle" fill="#aaa" font-size="9.5">{seg.value} · {seg.pct}%</text>
-                  </g>
-                ))}
-              </svg>
+            ) : null}
+            {platformExclusivePieSegments.length ? (
+            <div class="pie-panel">
+              <h3>Download Platform (Exclusives)</h3>
+              <div class="pie-wrap">
+                <svg class="pie" viewBox={`0 0 ${pieSize} ${pieSize}`} overflow="visible" role="img" aria-label="Download platform exclusive distribution">
+                  {platformExclusivePieArcs.length === 1 ? (
+                    <circle cx={pieCenter} cy={pieCenter} r={pieRadius} fill={platformExclusivePieArcs[0].color}>
+                      <title>{platformExclusivePieArcs[0].label} ({platformExclusivePieArcs[0].value})</title>
+                    </circle>
+                  ) : (
+                    platformExclusivePieArcs.map((segment) => (
+                      <path d={describeArc(pieCenter, pieCenter, pieRadius, segment.start, segment.end)} fill={segment.color}>
+                        <title>{segment.label} ({segment.value})</title>
+                      </path>
+                    ))
+                  )}
+                  {platformExclusiveLabeledArcs.map((seg) => (
+                    <g>
+                      <text x={seg.lx} y={seg.ly - 7} text-anchor={seg.anchor} dominant-baseline="middle" fill="#ddd" font-size="11">{seg.label}</text>
+                      <text x={seg.lx} y={seg.ly + 7} text-anchor={seg.anchor} dominant-baseline="middle" fill="#aaa" font-size="9.5">{seg.value} · {seg.pct}%</text>
+                    </g>
+                  ))}
+                </svg>
+              </div>
             </div>
-          </div>
-          ) : null}
-          {devLinkPieSegments.length ? (
-            <PieChart title="Developer Link Platform" ariaLabel="Developer link platform distribution" segments={devLinkPieSegments} />
-          ) : null}
-          {nsfwPieSegments.length ? (
-          <div class="pie-panel">
-            <h3>SFW / NSFW</h3>
-            <div class="pie-wrap">
-              <svg class="pie" viewBox={`0 0 ${pieSize} ${pieSize}`} overflow="visible" role="img" aria-label="SFW and NSFW game distribution">
-                {nsfwPieArcs.length === 1 ? (
-                  <circle cx={pieCenter} cy={pieCenter} r={pieRadius} fill={nsfwPieArcs[0].color}>
-                    <title>{nsfwPieArcs[0].label} ({nsfwPieArcs[0].value})</title>
-                  </circle>
-                ) : (
-                  nsfwPieArcs.map((segment) => (
-                    <path d={describeArc(pieCenter, pieCenter, pieRadius, segment.start, segment.end)} fill={segment.color}>
-                      <title>{segment.label} ({segment.value})</title>
-                    </path>
-                  ))
-                )}
-                {nsfwLabeledArcs.map((segment) => (
-                  <g>
-                    <text x={segment.lx} y={segment.ly - 7} text-anchor={segment.anchor} dominant-baseline="middle" fill="#ddd" font-size="11">{segment.label}</text>
-                    <text x={segment.lx} y={segment.ly + 7} text-anchor={segment.anchor} dominant-baseline="middle" fill="#aaa" font-size="9.5">{segment.value} · {segment.pct}%</text>
-                  </g>
-                ))}
-              </svg>
+            ) : null}
+            {downloadPlatformCountPieSegments.length ? (
+            <div class="pie-panel">
+              <h3>Download Platform Count</h3>
+              <div class="pie-wrap">
+                <svg class="pie" viewBox={`0 0 ${pieSize} ${pieSize}`} overflow="visible" role="img" aria-label="Download platform count distribution">
+                  {downloadPlatformCountPieArcs.length === 1 ? (
+                    <circle cx={pieCenter} cy={pieCenter} r={pieRadius} fill={downloadPlatformCountPieArcs[0].color}>
+                      <title>{downloadPlatformCountPieArcs[0].label} ({downloadPlatformCountPieArcs[0].value})</title>
+                    </circle>
+                  ) : (
+                    downloadPlatformCountPieArcs.map((segment) => (
+                      <path d={describeArc(pieCenter, pieCenter, pieRadius, segment.start, segment.end)} fill={segment.color}>
+                        <title>{segment.label} ({segment.value})</title>
+                      </path>
+                    ))
+                  )}
+                  {downloadPlatformCountLabeledArcs.map((seg) => (
+                    <g>
+                      <text x={seg.lx} y={seg.ly - 7} text-anchor={seg.anchor} dominant-baseline="middle" fill="#ddd" font-size="11">{seg.label}</text>
+                      <text x={seg.lx} y={seg.ly + 7} text-anchor={seg.anchor} dominant-baseline="middle" fill="#aaa" font-size="9.5">{seg.value} · {seg.pct}%</text>
+                    </g>
+                  ))}
+                </svg>
+              </div>
             </div>
+            ) : null}
+            {walkthroughPieSegments.length ? (
+            <div class="pie-panel">
+              <h3>Walkthrough URL Platform</h3>
+              <div class="pie-wrap">
+                <svg class="pie" viewBox={`0 0 ${pieSize} ${pieSize}`} overflow="visible" role="img" aria-label="Walkthrough platform distribution">
+                  {walkthroughPieArcs.length === 1 ? (
+                    <circle cx={pieCenter} cy={pieCenter} r={pieRadius} fill={walkthroughPieArcs[0].color}>
+                      <title>{walkthroughPieArcs[0].label} ({walkthroughPieArcs[0].value})</title>
+                    </circle>
+                  ) : (
+                    walkthroughPieArcs.map((segment) => (
+                      <path d={describeArc(pieCenter, pieCenter, pieRadius, segment.start, segment.end)} fill={segment.color}>
+                        <title>{segment.label} ({segment.value})</title>
+                      </path>
+                    ))
+                  )}
+                  {walkthroughLabeledArcs.map((seg) => (
+                    <g>
+                      <text x={seg.lx} y={seg.ly - 7} text-anchor={seg.anchor} dominant-baseline="middle" fill="#ddd" font-size="11">{seg.label}</text>
+                      <text x={seg.lx} y={seg.ly + 7} text-anchor={seg.anchor} dominant-baseline="middle" fill="#aaa" font-size="9.5">{seg.value} · {seg.pct}%</text>
+                    </g>
+                  ))}
+                </svg>
+              </div>
+            </div>
+            ) : null}
+            {devLinkPieSegments.length ? (
+              <PieChart title="Developer Link Platform" ariaLabel="Developer link platform distribution" segments={devLinkPieSegments} />
+            ) : null}
+            {nsfwPieSegments.length ? (
+            <div class="pie-panel">
+              <h3>SFW / NSFW</h3>
+              <div class="pie-wrap">
+                <svg class="pie" viewBox={`0 0 ${pieSize} ${pieSize}`} overflow="visible" role="img" aria-label="SFW and NSFW game distribution">
+                  {nsfwPieArcs.length === 1 ? (
+                    <circle cx={pieCenter} cy={pieCenter} r={pieRadius} fill={nsfwPieArcs[0].color}>
+                      <title>{nsfwPieArcs[0].label} ({nsfwPieArcs[0].value})</title>
+                    </circle>
+                  ) : (
+                    nsfwPieArcs.map((segment) => (
+                      <path d={describeArc(pieCenter, pieCenter, pieRadius, segment.start, segment.end)} fill={segment.color}>
+                        <title>{segment.label} ({segment.value})</title>
+                      </path>
+                    ))
+                  )}
+                  {nsfwLabeledArcs.map((segment) => (
+                    <g>
+                      <text x={segment.lx} y={segment.ly - 7} text-anchor={segment.anchor} dominant-baseline="middle" fill="#ddd" font-size="11">{segment.label}</text>
+                      <text x={segment.lx} y={segment.ly + 7} text-anchor={segment.anchor} dominant-baseline="middle" fill="#aaa" font-size="9.5">{segment.value} · {segment.pct}%</text>
+                    </g>
+                  ))}
+                </svg>
+              </div>
+            </div>
+            ) : null}
           </div>
-          ) : null}
-        </div>
-      ) : null}
-      <p class="jump-top"><a href="#top">↑ Jump to top</a></p>
+        ) : null}
+        <p class="jump-top"><a href="#top">↑ Jump to top</a></p>
+      </CollapsibleGroup>
     </div>
-    <script is:inline>
-      (function () {
-        const groups = Array.from(document.querySelectorAll("main > .panel[id]"));
-        const setCollapsed = (group, collapsed) => {
-          group.dataset.collapsed = String(collapsed);
-          const toggle = group.querySelector(".filter-group-toggle");
-          if (toggle) {
-            toggle.textContent = collapsed ? "Expand" : "Collapse";
-            toggle.setAttribute("aria-expanded", String(!collapsed));
-          }
-        };
-
-        groups.forEach((group) => {
-          group.classList.add("filter-group");
-          const heading = group.querySelector("h2");
-          if (!heading) return;
-
-          const tools = document.createElement("div");
-          tools.className = "filter-group-tools";
-
-          const entries = Array.from(group.querySelectorAll("li[data-result-count]"));
-          if (entries.length > 0) {
-            const label = document.createElement("label");
-            const select = document.createElement("select");
-            const controlId = `sort-${group.id}`;
-            select.id = controlId;
-            label.htmlFor = controlId;
-            label.textContent = "Sort by results";
-            select.setAttribute("aria-label", `Sort ${heading.textContent.trim()} by result count`);
-            [
-              ["default", "Default order"],
-              ["desc", "Largest first"],
-              ["asc", "Smallest first"],
-            ].forEach(([value, text]) => {
-              const option = document.createElement("option");
-              option.value = value;
-              option.textContent = text;
-              select.append(option);
-            });
-
-            const originalOrder = new Map();
-            group.querySelectorAll("ul").forEach((list) => {
-              Array.from(list.children).forEach((item, index) => originalOrder.set(item, index));
-            });
-            select.addEventListener("change", () => {
-              group.querySelectorAll("ul").forEach((list) => {
-                const items = Array.from(list.children).filter((item) => item.matches("li[data-result-count]"));
-                if (items.length < 2) return;
-                items.sort((a, b) => {
-                  if (select.value === "default") return originalOrder.get(a) - originalOrder.get(b);
-                  const difference = Number(a.dataset.resultCount) - Number(b.dataset.resultCount);
-                  return select.value === "desc" ? -difference : difference;
-                });
-                items.forEach((item) => list.append(item));
-              });
-            });
-            tools.append(label, select);
-          }
-
-          const toggle = document.createElement("button");
-          toggle.type = "button";
-          toggle.className = "filter-group-toggle";
-          toggle.textContent = "Collapse";
-          toggle.setAttribute("aria-expanded", "true");
-          toggle.addEventListener("click", () => setCollapsed(group, group.dataset.collapsed !== "true"));
-          tools.append(toggle);
-          heading.after(tools);
-        });
-
-        document.getElementById("expand-filter-groups")?.addEventListener("click", () => {
-          groups.forEach((group) => setCollapsed(group, false));
-        });
-        document.getElementById("collapse-filter-groups")?.addEventListener("click", () => {
-          groups.forEach((group) => setCollapsed(group, true));
-        });
-        document.addEventListener("click", (event) => {
-          const link = event.target.closest('a[href^="#"]');
-          if (!link) return;
-          const target = document.getElementById(decodeURIComponent(link.hash.slice(1)));
-          if (target?.classList.contains("filter-group")) setCollapsed(target, false);
-        });
-      })();
-    </script>
   </main>
 </BaseLayout>
+
+<script>
+  import { bindGroupToggles } from "../../lib/collapsible-groups";
+  import { createSearchDisclosure, searchFilterGroups, sortByResultCount, type ResultSortMode } from "../../lib/filter-index";
+
+  const byId = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
+  const input = byId<HTMLInputElement>("filter-search");
+  const clearButton = byId<HTMLButtonElement>("filter-search-clear");
+  const status = byId("filter-search-status");
+  const jump = byId("filter-jump");
+  const groupsPanel = byId("filter-groups");
+  const noResults = byId("filter-no-results");
+
+  const groups = Array.from(document.querySelectorAll<HTMLDetailsElement>("[data-filter-group]"));
+  // Rows in their default order, which searching and sorting both rely on.
+  const model = groups.map((group) => ({
+    meta: group.querySelector<HTMLElement>(".category-progress"),
+    defaultMeta: group.querySelector<HTMLElement>(".category-progress")?.textContent ?? "",
+    sections: Array.from(group.querySelectorAll<HTMLElement>("[data-filter-section]")).map((section) => ({
+      element: section,
+      list: section.querySelector("ul"),
+      rows: Array.from(section.querySelectorAll<HTMLElement>("li[data-result-count]")),
+    })),
+  }));
+  const labels = model.map((group) =>
+    group.sections.map((section) => section.rows.map((row) => row.querySelector(".filter-label")?.textContent ?? "")));
+  const disclosure = createSearchDisclosure(groups);
+
+  const applySearch = () => {
+    const view = searchFilterGroups(labels, input.value);
+    model.forEach((group, groupIndex) => {
+      const groupView = view.groups[groupIndex];
+      group.sections.forEach((section, sectionIndex) => {
+        const sectionView = groupView.sections[sectionIndex];
+        section.element.hidden = view.active && sectionView.matched === 0;
+        section.rows.forEach((row, rowIndex) => { row.hidden = !sectionView.entries[rowIndex]; });
+      });
+      if (group.meta) {
+        group.meta.textContent = view.active ? `${groupView.matched} of ${groupView.total}` : group.defaultMeta;
+      }
+    });
+    disclosure.apply(view.active, view.groups.map((group) => group.matched));
+
+    const nothing = view.active && view.matched === 0;
+    jump.hidden = view.active;
+    groupsPanel.hidden = nothing;
+    noResults.hidden = !nothing;
+    byId("filter-no-results-query").textContent = input.value.trim();
+    clearButton.hidden = input.value === "";
+    status.textContent = view.active ? `${view.matched} of ${view.total} filters` : `${view.total} filters`;
+  };
+
+  const clearSearch = () => {
+    input.value = "";
+    applySearch();
+    input.focus();
+  };
+
+  input.addEventListener("input", applySearch);
+  input.addEventListener("keydown", (event) => {
+    if (event.key === "Escape") {
+      event.preventDefault();
+      clearSearch();
+    }
+  });
+  clearButton.addEventListener("click", clearSearch);
+  byId("filter-no-results-clear").addEventListener("click", clearSearch);
+
+  groups.forEach((group, groupIndex) => {
+    const buttons = Array.from(group.querySelectorAll<HTMLButtonElement>("[data-sort]"));
+    for (const button of buttons) {
+      button.addEventListener("click", () => {
+        const mode = button.dataset.sort as ResultSortMode;
+        for (const other of buttons) other.setAttribute("aria-pressed", String(other === button));
+        for (const section of model[groupIndex].sections) {
+          const rows = sortByResultCount(section.rows, mode, (row) => Number(row.dataset.resultCount));
+          section.list?.append(...rows);
+        }
+      });
+    }
+  });
+
+  bindGroupToggles(
+    document.querySelectorAll<HTMLButtonElement>("[data-group-toggle]"),
+    (open) => disclosure.setAll(open),
+  );
+
+  // A jump link (or a URL with a fragment) must land on an open group.
+  const openTarget = (hash: string) => {
+    const target = groups.find((group) => `#${group.id}` === hash);
+    if (target) target.open = true;
+  };
+  document.addEventListener("click", (event) => {
+    const link = (event.target as Element).closest<HTMLAnchorElement>('a[href^="#"]');
+    if (link) openTarget(link.hash);
+  });
+  openTarget(window.location.hash);
+
+  // The site nav is sticky and its height depends on the viewport width.
+  const nav = document.querySelector<HTMLElement>(".site-nav");
+  if (nav) {
+    new ResizeObserver(() => {
+      document.documentElement.style.setProperty("--nav-height", `${nav.offsetHeight}px`);
+    }).observe(nav);
+  }
+
+  // Browsers may restore the typed query when navigating back.
+  window.addEventListener("pageshow", applySearch);
+  applySearch();
+</script>

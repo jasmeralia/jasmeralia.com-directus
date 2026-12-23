@@ -12,6 +12,8 @@ import { relationId, type SectionParent } from "../../lib/section-events";
 import { compareLabels } from "../../lib/list-format";
 import { isGameNsfw } from "../../lib/nsfw";
 import { hasGenreMembership } from "../../lib/genre-supersets";
+import CollapsibleGroup from "../../components/CollapsibleGroup.astro";
+import GroupToggleControls from "../../components/GroupToggleControls.astro";
 import GameSectionProgress from "../../components/GameSectionProgress.astro";
 import SectionRenderChart from "../../components/SectionRenderChart.astro";
 import PlaceholderRibbon from "../../components/PlaceholderRibbon.astro";
@@ -530,18 +532,7 @@ const coverStackStyle = [
       .sections-list .current-section{color:#8c58ff;border-left-color:#8c58ff;font-weight:700;}
       .sections-list .section-completed{opacity:.6;text-decoration:line-through;}
       .section-render-count{font-size:.8em;opacity:.72;}
-      .quest-category{margin-top:1rem;}
-      .quest-category:first-child{margin-top:.5rem;}
-      .quest-category-title{display:flex;align-items:center;gap:.45rem;margin:0;font-size:.85rem;opacity:.8;text-transform:uppercase;letter-spacing:.06em;}
-      .section-quest-group{display:block;border:1px solid #292929;border-radius:8px;padding:.55rem .7rem;background:#0b0b0b;}
-      .section-quest-group summary{cursor:pointer;display:flex;align-items:center;gap:.45rem;}
-      .category-progress{margin-left:auto;font-size:.8rem;opacity:.78;text-transform:none;letter-spacing:normal;}
       .section-display-controls{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:.6rem;margin:.75rem 0;}
-      .section-filter-controls,.section-group-controls{display:flex;flex-wrap:wrap;align-items:center;gap:.4rem;}
-      .section-display-controls button{border:1px solid #555;border-radius:5px;background:#222;color:#eaeaea;padding:.25rem .55rem;cursor:pointer;}
-      .section-display-controls button[aria-pressed="true"]{border-color:#8c58ff;background:#30234a;}
-      .section-display-controls button:focus-visible,.quest-category summary:focus-visible{outline:2px solid #8c58ff;outline-offset:2px;}
-      .category-complete{margin-left:.5rem;padding:.08rem .35rem;border:1px solid #315f38;border-radius:999px;color:#71bd7d;font-size:.68rem;letter-spacing:normal;text-transform:none;}
       .quest-list li{list-style:disc;margin-left:1.1rem;padding:.15rem .5rem;}
       .quest-list .quest-completed{opacity:.6;text-decoration:line-through;}
       .quest-list .is-ending{color:#8c58ff;font-weight:700;text-decoration:none;}
@@ -992,20 +983,16 @@ const coverStackStyle = [
                   <button type="button" data-section-filter="active" aria-pressed="false">Active</button>
                   <span class="section-filter-count" aria-live="polite"></span>
                 </div>
-                <div class="section-group-controls" role="group" aria-label="Expand or collapse quest groups">
-                  <button type="button" data-section-groups="expand">Expand all</button>
-                  <button type="button" data-section-groups="collapse">Collapse all</button>
-                </div>
+                <GroupToggleControls label="Expand or collapse quest groups" />
               </div>
             ) : null}
             {sectionGroups.map((group) => (
-              <details class="quest-category section-quest-group" open data-section-group>
-                <summary class="quest-category-title">
-                  {group.category ?? "Ungrouped"}
-                  {isSectionCategoryComplete(group.sections, game) ? (
-                    <span class="category-complete">Complete</span>
-                  ) : <span class="category-progress">{sectionCategoryCompletionPercent(group.sections, game)}%</span>}
-                </summary>
+              <CollapsibleGroup
+                title={group.category ?? "Ungrouped"}
+                complete={isSectionCategoryComplete(group.sections, game)}
+                meta={`${sectionCategoryCompletionPercent(group.sections, game)}%`}
+                data-section-group
+              >
                 <ul class="sections-list quest-list">
                   {group.sections.map((section) => (
                     <li
@@ -1024,7 +1011,7 @@ const coverStackStyle = [
                     </li>
                   ))}
                 </ul>
-              </details>
+              </CollapsibleGroup>
             ))}
           </div>
         ) : null
@@ -1152,10 +1139,11 @@ const coverStackStyle = [
 </BaseLayout>
 
 <script>
+  import { bindGroupToggles, setGroupsOpen } from "../../lib/collapsible-groups";
   import { matchesSectionRowFilter, type SectionRowFilter } from "../../lib/game-sections";
   (() => {
     const filterButtons = Array.from(document.querySelectorAll<HTMLButtonElement>("[data-section-filter]"));
-    const groupButtons = Array.from(document.querySelectorAll<HTMLButtonElement>("[data-section-groups]"));
+    const groupButtons = Array.from(document.querySelectorAll<HTMLButtonElement>("[data-group-toggle]"));
     const groups = Array.from(document.querySelectorAll<HTMLDetailsElement>("[data-section-group]"));
     if (!filterButtons.length || !groups.length) return;
 
@@ -1186,14 +1174,7 @@ const coverStackStyle = [
     for (const button of filterButtons) {
       button.addEventListener("click", () => updateFilter((button.dataset.sectionFilter ?? "all") as SectionRowFilter));
     }
-    for (const button of groupButtons) {
-      button.addEventListener("click", () => {
-        const expanded = button.dataset.sectionGroups === "expand";
-        for (const group of groups) {
-          if (!group.hidden) group.open = expanded;
-        }
-      });
-    }
+    bindGroupToggles(groupButtons, (open) => setGroupsOpen(groups, open));
     updateFilter("all");
   })();
   (() => {

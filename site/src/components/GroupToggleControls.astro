@@ -1,0 +1,14 @@
+---
+import "../styles/collapsible-groups.css";
+
+interface Props {
+  label: string;
+}
+
+const { label } = Astro.props;
+---
+
+<div class="section-group-controls" role="group" aria-label={label}>
+  <button type="button" data-group-toggle="expand">Expand all</button>
+  <button type="button" data-group-toggle="collapse">Collapse all</button>
+</div>
