@@ -1,5 +1,11 @@
 # Changelog
 
+## [1.0.335] - 2026-12-23
+- Filters: added search-as-you-type filtering of the filter entries. Matching groups open automatically, non-matching ones are hidden, and clearing the search (Clear button or Escape) restores the previous open/closed state.
+- Filters: redesigned the index page. Groups now use the same collapsible boxes and "Expand all" / "Collapse all" controls as nonlinear section categories on game pages, entries have count badges and wrap into columns on wide screens, and jump links are no longer hidden under the site navigation.
+- Filters: each group can be sorted by result count (largest or smallest first) and expanded or collapsed individually or all at once (first released in #534, which had no changelog entry).
+- Game pages: quest groups with no rows matching the selected filter are now actually hidden.
+
 ## [1.0.334] - 2026-12-21
 - Render charts: keep per-section render estimates on the vertical axis so the line rises and falls, start the first point at the (0, 0) origin, and align section touch highlights with plotted points.
 

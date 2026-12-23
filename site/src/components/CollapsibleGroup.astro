@@ -1,0 +1,29 @@
+---
+import "../styles/collapsible-groups.css";
+
+interface Props {
+  title: string;
+  /** Right-aligned summary text, such as a progress percentage or a count. */
+  meta?: string;
+  /** Show the "Complete" chip instead of `meta`. */
+  complete?: boolean;
+  /** Wrap the title in a heading element. */
+  heading?: "h2";
+  id?: string;
+  [attribute: `data-${string}`]: string | boolean | undefined;
+}
+
+const { title, meta, complete = false, heading: Heading, ...attributes } = Astro.props;
+---
+
+<details class="quest-category section-quest-group" open {...attributes}>
+  <summary class="quest-category-title">
+    {Heading ? <Heading class="collapsible-heading">{title}</Heading> : title}
+    {complete ? <span class="category-complete">Complete</span> : meta ? <span class="category-progress">{meta}</span> : null}
+  </summary>
+  <slot />
+</details>
+
+<style>
+  .collapsible-heading{margin:0;font:inherit;}
+</style>
