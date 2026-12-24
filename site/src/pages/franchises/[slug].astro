@@ -135,6 +135,9 @@ const description = plainTextExcerpt(franchise.description)
     <style>
       main{max-width:900px;margin:0 auto;padding:1.5rem 1rem;}
       h1{margin-bottom:.25rem;}
+      .directus-edit{display:inline-flex;align-items:center;gap:.4rem;margin:.25rem 0 1rem;color:#9aa6ff;text-decoration:none;font-size:.9rem;}
+      .directus-edit:hover{text-decoration:underline;}
+      .directus-edit img{width:1rem;height:1rem;filter:brightness(0) saturate(100%) invert(67%) sepia(11%) saturate(1832%) hue-rotate(194deg) brightness(97%) contrast(96%);}
       .desc{opacity:.8;margin:.5rem 0 1.5rem;}
       .game-list{display:flex;flex-direction:column;gap:.75rem;}
       .game-group{display:flex;flex-direction:column;gap:.45rem;}
@@ -187,6 +190,10 @@ const description = plainTextExcerpt(franchise.description)
   </div>
   <main>
     <h1>{franchise.title}</h1>
+    <a class="directus-edit" href={`https://directus.jasmer.tools/admin/content/franchises/${franchise.id}`} rel="noopener noreferrer" target="_blank">
+      <img src="/icons/pencil.svg" alt="" aria-hidden="true" loading="lazy" />
+      <span>Update in Directus</span>
+    </a>
     {franchise.description && <p class="desc">{franchise.description}</p>}
     {hasAnyRenderCharts ? (
       <div class="render-chart-controls" role="group" aria-label="Render chart controls">
