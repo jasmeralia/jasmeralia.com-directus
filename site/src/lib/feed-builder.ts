@@ -35,6 +35,7 @@ import {
   type SectionParent,
 } from "./section-events";
 import { describeMusicListEvent, describeMusicTrackRun, groupMusicTrackRuns } from "./music-events";
+import { completionGuid, completionPubDate, type CompletionEvent } from "./completion-events";
 
 type DirectusRecord = Record<string, unknown>;
 
@@ -1314,78 +1315,52 @@ export async function buildFeedEntries(): Promise<FeedEntry[]> {
 }
 
 export async function buildCompletedFeedEntries(): Promise<FeedEntry[]> {
-  const gameFields = [
-    "id", "title", "slug", "player_status", "date_created", "date_updated", "release_year", "nsfw",
-    ...artFields(), "genres.genres_id.nsfw",
-  ].join(",");
-  const [games, members] = await Promise.all([
-    fetchCurrentCompletedItems("games", gameFields),
-    fetchCurrentCompletedItems("game_bundle_members", "id,games_id,title,player_status,date_created,date_updated"),
-  ]);
-  const parentIds = [...new Set(members.flatMap((member) => {
-    const id = relationId(member.games_id);
-    return id ? [id] : [];
-  }))];
-  const parents = await fetchItemMapBatched(
-    "games",
-    parentIds,
-    ["id,title,slug,nsfw", ...artFields(), "genres.genres_id.nsfw"].join(","),
-  );
-
-  const gameEntries = games.flatMap((game): FeedEntry[] => {
-    if (game.player_status !== "completed" || typeof game.title !== "string" || !game.title
-      || typeof game.slug !== "string" || !game.slug) return [];
-    const imageUrl = mediaUrl(coverImage(game)) ?? undefined;
-    const description = typeof game.release_year === "number"
-      ? `**Release Year**: ${game.release_year}\n\nCurrently marked completed.`
-      : "Currently marked completed.";
-    return [{
-      title: `Game Completed: ${game.title}`,
-      link: `${siteBase}/games/${game.slug}/index.html`,
-      description,
-      pubDate: currentItemDate(game),
-      ...(imageUrl ? { imageUrl } : {}),
-      guid: rssGuid("game", game.slug, "currently_completed", new Date(0), `completed game ${game.id}`),
-      nsfw: isGameNsfw(game as unknown as Game),
-      completed: true,
-    }];
-  });
-  const memberEntries = members.flatMap((member): FeedEntry[] => {
-    const parentId = relationId(member.games_id);
-    const parent = parentId ? parents[parentId] : null;
-    if (member.player_status !== "completed" || !parent || typeof member.title !== "string" || !member.title) return [];
-    const parentSlug = typeof parent.slug === "string" ? parent.slug : "";
-    if (!parentSlug) return [];
-    const imageUrl = mediaUrl(coverImage(parent)) ?? undefined;
-    const memberKey = `${parentSlug}-member-${member.id}`;
-    return [{
-      title: `Included Game Completed: ${member.title}`,
-      link: `${siteBase}/games/${parentSlug}/index.html`,
-      description: `Included game in ${String(parent.title ?? "Untitled")}; currently marked completed.`,
-      pubDate: currentItemDate(member),
-      ...(imageUrl ? { imageUrl } : {}),
-      guid: rssGuid("game", memberKey, "currently_completed", new Date(0), `completed bundle member ${member.id}`),
-      nsfw: isGameNsfw(parent as unknown as Game),
-      completed: true,
-    }];
-  });
-  return [...gameEntries, ...memberEntries].sort((left, right) => right.pubDate.getTime() - left.pubDate.getTime()
-    || left.title.localeCompare(right.title)).slice(0, LIMIT_FEED_ENTRIES);
-}
-
-async function fetchCurrentCompletedItems(collection: string, fields: string): Promise<DirectusRecord[]> {
+  // Keep the completion_events fetch isolated here so the missing collection/read
+  // permission is the only build-time dependency for this feed.
   const qs = new URLSearchParams({
-    "filter[player_status][_eq]": "completed",
-    "sort": "-date_updated,-id",
-    "fields": fields,
+    "sort": "-completed_on,-date_created,-id",
+    "fields": [
+      "id", "kind", "completed_on", "date_created", "note",
+      "games_id.id", "games_id.title", "games_id.slug", "games_id.nsfw", ...artFields().map((field) => `games_id.${field}`),
+      "games_id.genres.genres_id.nsfw", "bundle_member_id.id", "bundle_member_id.title", "bundle_member_id.slug",
+    ].join(","),
     "limit": "-1",
   });
-  const result = await directusFetchRaw<{ data?: DirectusRecord[] }>(`/items/${collection}?${qs.toString()}`);
-  return result.data ?? [];
-}
-
-function currentItemDate(item: DirectusRecord): Date {
-  return asDate(item.date_updated) ?? asDate(item.date_created) ?? new Date(0);
+  const result = await directusFetchRaw<{ data?: CompletionEvent[] }>(`/items/completion_events?${qs.toString()}`);
+  const events = result.data ?? [];
+  return [...events].sort((left, right) =>
+    String(right.completed_on ?? "").localeCompare(String(left.completed_on ?? ""), undefined, { sensitivity: "base" })
+      || String(right.date_created).localeCompare(String(left.date_created), undefined, { sensitivity: "base" })
+      || right.id - left.id,
+  ).flatMap((event): FeedEntry[] => {
+    if (!event.completed_on || !event.games_id || typeof event.games_id !== "object") return [];
+    const game = event.games_id as unknown as DirectusRecord;
+    const slug = typeof game.slug === "string" ? game.slug : "";
+    if (!slug) return [];
+    const member = event.bundle_member_id && typeof event.bundle_member_id === "object"
+      ? event.bundle_member_id as unknown as DirectusRecord
+      : null;
+    const title = String(member?.title ?? game.title ?? "Untitled");
+    const isMember = Boolean(member);
+    const caughtUp = event.kind === "available_content";
+    const imageUrl = mediaUrl(coverImage(game)) ?? undefined;
+    const parentTitle = String(game.title ?? "Untitled");
+    const description = caughtUp
+      ? `${isMember ? `Included game in ${parentTitle}` : ""} The player finished all content available at the time. This game is not final.`.trim()
+      : isMember
+        ? `Included game in ${parentTitle}; completed.`
+        : "Completed.";
+    return [{
+      title: `${isMember ? "Included Game " : caughtUp ? "" : "Game "}${caughtUp ? "Caught Up" : "Completed"}: ${title}`,
+      link: `${siteBase}/games/${slug}/index.html`,
+      description,
+      pubDate: completionPubDate(event),
+      ...(imageUrl ? { imageUrl } : {}),
+      guid: completionGuid(event),
+      nsfw: isGameNsfw(game as unknown as Game),
+      completed: event.kind === "final",
+    }];
+  }).slice(0, LIMIT_FEED_ENTRIES);
 }
 
 function toFeedEntries(entries: SourceEntry[]): FeedEntry[] {
