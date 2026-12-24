@@ -44,6 +44,19 @@ describe("cardMatches", () => {
     expect(cardMatches(card({}), state)).toBe(true);
     expect(cardMatches(game, state)).toBe(false);
   });
+
+  it("matches the grouped play status filters", () => {
+    const state = defaultCardState("title");
+    const currentlyComplete = { ...state, filters: { play: "group:currently_complete" } };
+    const trackedProgress = { ...state, filters: { play: "group:tracked_progress" } };
+
+    expect(cardMatches(card({ p: "completed" }), currentlyComplete)).toBe(true);
+    expect(cardMatches(card({ p: "waiting_for_update" }), currentlyComplete)).toBe(true);
+    expect(cardMatches(card({ p: "in_progress" }), currentlyComplete)).toBe(false);
+    expect(cardMatches(card({ p: "in_progress" }), trackedProgress)).toBe(true);
+    expect(cardMatches(card({ p: "on_hold" }), trackedProgress)).toBe(true);
+    expect(cardMatches(card({ p: "completed" }), trackedProgress)).toBe(false);
+  });
 });
 
 describe("sortCards", () => {
@@ -115,6 +128,8 @@ describe("filterOptions", () => {
     expect(genre.options.at(-1)).toEqual({ value: "mystery", label: "Genre: mystery" });
     expect(play.anyLabel).toBe("Play status");
     expect(play.options[0].label).toBe("Play: Completed");
+    expect(play.options.map((option) => option.value)).toContain("group:currently_complete");
+    expect(play.options.map((option) => option.value)).not.toContain("group:tracked_progress");
   });
 });
 
