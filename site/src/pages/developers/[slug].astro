@@ -89,6 +89,9 @@ const description = isUnknown
       .abandoned-note a,.abandoned-note a:visited{color:#ff8080;}
       .label{opacity:.7;font-size:.85rem;text-transform:uppercase;letter-spacing:.08em;margin-bottom:8px;}
       .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:1rem;}
+      .directus-edit{display:inline-flex;align-items:center;gap:.4rem;margin:.25rem 0 1rem;color:#9aa6ff;text-decoration:none;font-size:.9rem;}
+      .directus-edit:hover{text-decoration:underline;}
+      .directus-edit img{width:1rem;height:1rem;filter:brightness(0) saturate(100%) invert(67%) sepia(11%) saturate(1832%) hue-rotate(194deg) brightness(97%) contrast(96%);}
       .logo{max-width:200px;margin:12px 0;}
       .logo img{width:100%;height:auto;display:block;}
       .dev-link{display:inline-flex;align-items:center;gap:.4rem;color:#9aa6ff;text-decoration:none;}
@@ -100,6 +103,12 @@ const description = isUnknown
   </div>
   <main>
     <CsvHeader title={title} count={games.length} csvHref={csvHref} csvName={csvName} />
+    {developer?.id ? (
+      <a class="directus-edit" href={`https://directus.jasmer.tools/admin/content/developers/${developer.id}`} rel="noopener noreferrer" target="_blank">
+        <img src="/icons/pencil.svg" alt="" aria-hidden="true" loading="lazy" />
+        <span>Update in Directus</span>
+      </a>
+    ) : null}
     {logo ? (
       <div class="logo">
         <img src={logo} alt={`${title} logo`} loading="lazy" />
