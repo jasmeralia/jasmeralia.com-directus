@@ -1,5 +1,6 @@
 ---
-import { fileUrl, isFamilySharingDisabled } from "../lib/directus";
+import { fileUrl, getTierRatingsByGame, isFamilySharingDisabled } from "../lib/directus";
+import { buildCardData } from "../lib/card-data";
 import { coverImage } from "../lib/game-art";
 import { isGameNsfw } from "../lib/nsfw";
 import { downloadLinks, walkthroughLinks, getLinkMeta, steamDbAppUrl, steamDbSearchUrl, steamGridDbSearchUrl, hasSteamDownloadLink } from "../lib/download-link";
@@ -10,6 +11,8 @@ import PlaceholderRibbon from "./PlaceholderRibbon.astro";
 const { game, reviewed = false, sTier = false, tierChips = [] } = Astro.props;
 const labelize = (value) =>
   value ? value.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase()) : "";
+const ratings = (await getTierRatingsByGame()).get(game.id) ?? [];
+const cardData = JSON.stringify(buildCardData(game, { reviewed, ratings }));
 const completed = game?.player_status === "completed";
 const didNotFinish = game?.player_status === "did_not_finish";
 const inProgress = game?.player_status === "in_progress";
@@ -106,7 +109,7 @@ const progress = bundleProgress ?? (directProgress
   : null);
 ---
 
-<div class="stack" style={stackStyle}>
+<div class="stack" style={stackStyle} data-card={cardData}>
   <div class="ring-rainbow">
     <div class="gap-rainbow">
       <div class="ring-gold">

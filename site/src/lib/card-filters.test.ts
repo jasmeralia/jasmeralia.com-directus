@@ -1,0 +1,151 @@
+import { describe, expect, it } from "vitest";
+
+import {
+  cardMatches,
+  defaultCardState,
+  filterCsvBySlug,
+  filterOptions,
+  isDescending,
+  parseCardState,
+  serializeCardState,
+  sortCards,
+  type CardData,
+} from "./card-filters";
+
+const card = (over: Partial<CardData>): CardData => ({
+  slug: "a", t: "Alpha", g: [], p: null, s: null, e: [], d: [], r: [], m: [],
+  y: null, a: null, u: null, pr: null, ...over,
+});
+
+const labels = {
+  genre: { avn: "AVN", horror: "Horror", "visual-novel": "Visual Novel" },
+  play: { completed: "Completed", waiting_for_update: "Waiting for Update" },
+  status: { released: "Released" },
+};
+
+describe("cardMatches", () => {
+  const game = card({ t: "Dark House", g: ["avn", "horror"], p: "completed", r: ["S", "B"], m: ["rating:nsfw", "cover:present"] });
+
+  it("matches the title case-insensitively and ignores surrounding spaces", () => {
+    expect(cardMatches(game, { ...defaultCardState("title"), q: "  dark " })).toBe(true);
+    expect(cardMatches(game, { ...defaultCardState("title"), q: "light" })).toBe(false);
+  });
+
+  it("combines dropdowns with AND and matches any value of a multi-valued field", () => {
+    const state = defaultCardState("title");
+    expect(cardMatches(game, { ...state, filters: { genre: "horror", tier: "B" } })).toBe(true);
+    expect(cardMatches(game, { ...state, filters: { genre: "horror", tier: "A" } })).toBe(false);
+    expect(cardMatches(game, { ...state, filters: { misc: "rating:nsfw", play: "completed" } })).toBe(true);
+    expect(cardMatches(game, { ...state, filters: { misc: "rating:sfw" } })).toBe(false);
+  });
+
+  it("treats a card with no tier rating as unrated", () => {
+    const state = { ...defaultCardState("title"), filters: { tier: "unrated" } };
+    expect(cardMatches(card({}), state)).toBe(true);
+    expect(cardMatches(game, state)).toBe(false);
+  });
+});
+
+describe("sortCards", () => {
+  const cards = [
+    card({ slug: "b", t: "beta", y: 2020, a: "2026-05-02", u: "2026-06-01", pr: 50 }),
+    card({ slug: "a", t: "Alpha", y: null, a: "2026-05-02", u: "2026-07-01", p: "completed" }),
+    card({ slug: "c", t: "Gamma", y: 2024, a: "2026-08-01", u: "2026-05-01" }),
+  ];
+  const order = (sort: Parameters<typeof sortCards>[1], reverse = false) =>
+    sortCards(cards, sort, reverse).map((entry) => entry.slug);
+
+  it("sorts titles case-insensitively with a reverse toggle", () => {
+    expect(order("title")).toEqual(["a", "b", "c"]);
+    expect(order("title", true)).toEqual(["c", "b", "a"]);
+  });
+
+  it("sorts release year newest first and keeps unknown years last", () => {
+    expect(order("year")).toEqual(["c", "b", "a"]);
+    expect(order("year", true)).toEqual(["b", "c", "a"]);
+    expect(sortCards([card({ slug: "z", t: "Z" }), card({ slug: "y", t: "Y" })], "year", false)
+      .map((entry) => entry.slug)).toEqual(["y", "z"]);
+  });
+
+  it("sorts dates newest first and breaks ties by title", () => {
+    expect(order("added")).toEqual(["c", "a", "b"]);
+    expect(order("updated")).toEqual(["a", "b", "c"]);
+  });
+
+  it("counts finished games without progress as 100 and others as 0", () => {
+    expect(order("progress")).toEqual(["a", "b", "c"]);
+    expect(order("progress", true)).toEqual(["c", "b", "a"]);
+    const waiting = card({ slug: "w", p: "waiting_for_update" });
+    expect(sortCards([cards[0], waiting], "progress", false)[0].slug).toBe("w");
+  });
+
+  it("does not mutate the input and reports the direction", () => {
+    order("title", true);
+    expect(cards[0].slug).toBe("b");
+    expect(isDescending("title", false)).toBe(false);
+    expect(isDescending("year", false)).toBe(true);
+    expect(isDescending("year", true)).toBe(false);
+  });
+});
+
+describe("filterOptions", () => {
+  const cards = [
+    card({ g: ["horror", "avn"], p: "waiting_for_update", s: "released", e: ["Unity"], d: ["steam", "unknown"] }),
+    card({ g: ["mystery"], p: "completed", e: ["Daz 3D"] }),
+  ];
+  const options = filterOptions(cards, labels);
+  const values = (key: string) => options.find((entry) => entry.key === key)!.options.map((option) => option.value);
+
+  it("offers only the values present on the page, sorted by label", () => {
+    expect(options.map((entry) => entry.key)).toEqual(
+      ["genre", "play", "status", "engine", "platform", "tier", "misc"],
+    );
+    expect(values("genre")).toEqual(["avn", "horror", "mystery"]);
+    expect(values("engine")).toEqual(["Daz 3D", "Unity"]);
+    expect(values("platform")).toEqual(["steam", "unknown"]);
+    expect(values("tier")).toEqual(["S", "A", "B", "C", "D", "E", "F", "U", "unrated"]);
+    expect(values("misc")).toContain("sections:yes");
+    expect(values("misc")).toContain("walkthrough:no");
+  });
+
+  it("labels the empty choice with the field and prefixes chosen values", () => {
+    const [genre, play] = options;
+    expect(genre.anyLabel).toBe("Genre");
+    expect(genre.options[0]).toEqual({ value: "avn", label: "Genre: AVN" });
+    expect(genre.options.at(-1)).toEqual({ value: "mystery", label: "Genre: mystery" });
+    expect(play.anyLabel).toBe("Play status");
+    expect(play.options[0].label).toBe("Play: Completed");
+  });
+});
+
+describe("URL state", () => {
+  const options = filterOptions([card({ g: ["horror"] })], labels);
+
+  it("round-trips selections, search, sort and reverse", () => {
+    const state = { q: "house", sort: "year" as const, reverse: true, filters: { genre: "horror", misc: "cover:missing" } };
+    const query = serializeCardState(state, "title");
+    expect(query).toBe("?q=house&genre=horror&misc=cover%3Amissing&sort=year&reverse=1");
+    expect(parseCardState(query, "title", options)).toEqual(state);
+  });
+
+  it("omits defaults, including a page-specific default sort", () => {
+    expect(serializeCardState(defaultCardState("progress"), "progress")).toBe("");
+    expect(parseCardState("", "progress", options)).toEqual(defaultCardState("progress"));
+  });
+
+  it("drops unknown values and sorts", () => {
+    expect(parseCardState("?genre=nope&sort=bogus&x=1", "title", options)).toEqual(defaultCardState("title"));
+  });
+});
+
+describe("filterCsvBySlug", () => {
+  const csv = "title,slug,note\n\"One, \"\"quoted\"\"\",one,x\n\"Two\nlines\",two,y\nThree,three,z";
+
+  it("keeps the header and the named rows in the requested order", () => {
+    expect(filterCsvBySlug(csv, ["three", "one", "missing"])).toBe(
+      "title,slug,note\nThree,three,z\n\"One, \"\"quoted\"\"\",one,x",
+    );
+    expect(filterCsvBySlug(csv, ["two"])).toBe("title,slug,note\n\"Two\nlines\",two,y");
+    expect(filterCsvBySlug(csv, [])).toBe("title,slug,note");
+  });
+});
