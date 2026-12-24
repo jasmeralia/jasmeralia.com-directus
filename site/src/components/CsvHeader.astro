@@ -7,11 +7,18 @@ const label = typeof count === "number" ? `${title} (${count})` : title;
 
 <div class="header">
   <h1 data-card-heading data-title={title} data-count={count}>{label}</h1>
-  {csvHref ? (
-    <a class="csv-link" href={csvHref} download={csvName} aria-label="Download CSV" data-card-csv>
-      CSV
-    </a>
-  ) : null}
+  <div class="header-actions">
+    <span class="card-density" data-density hidden>
+      <label for="card-density">Cards per row</label>
+      <span class="card-density-value" data-density-value aria-hidden="true"></span>
+      <input type="range" id="card-density" data-density-slider min="0" max="0" step="1" value="0" />
+    </span>
+    {csvHref ? (
+      <a class="csv-link" href={csvHref} download={csvName} aria-label="Download CSV" data-card-csv>
+        CSV
+      </a>
+    ) : null}
+  </div>
 </div>
 <CardControls defaultSort={defaultSort} />
 
@@ -19,4 +26,12 @@ const label = typeof count === "number" ? `${title} (${count})` : title;
   .header{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;}
   .csv-link{border:1px solid #2b2b2b;border-radius:999px;padding:4px 10px;text-decoration:none;font-size:.8rem;color:#9aa6ff;}
   .csv-link:hover{border-color:#3a3a3a;}
+  /* Fixed bases keep the header from re-wrapping as the value text changes, and
+     end alignment keeps the slider still beside the CSV button while it is dragged. */
+  .header-actions{display:flex;flex:1 1 320px;min-width:0;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:12px;}
+  .card-density[hidden]{display:none;}
+  .card-density{display:flex;flex:1 1 220px;min-width:0;align-items:center;justify-content:flex-end;gap:8px;font-size:.8rem;white-space:nowrap;}
+  .card-density input{flex:0 1 120px;width:120px;min-width:60px;margin:0;accent-color:#9aa6ff;cursor:pointer;}
+  .card-density input:disabled{cursor:default;}
+  .card-density-value{opacity:.8;}
 </style>
