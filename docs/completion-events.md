@@ -10,7 +10,7 @@ The flow validates the optional date against the Los Angeles `today_la` value fr
 
 Live checks confirmed refusal of a future date, an impossible date, and an unhandled status. A real run on Horizon Zero Dawn (id 154) created one event using the Los Angeles date; a rerun created no second event. The section-writing path and the bundle-member flow have not yet been tested live.
 
-Still to do: the backfill script in the private tooling repository (tracked as a separate task and required before task 748 closes), followed by the recap page in its dependent task.
+The backfill script `mcp/scripts/backfill_completion_events.py` in the private tooling repository records dated events for specific games (see Backfills and corrections below). A full historical backfill of older completed games is not planned, because their dates cannot be reliably determined. Those games stay out of the feed and appear on the `Completion Date - Missing` filter page. The recap page is a separate task.
 
 ## Collection fields
 
@@ -65,7 +65,9 @@ Write in this order: section updates, target update, then the `completion_events
 
 ## Backfills and corrections
 
-Backfills are created by a script in the private tooling repository in a later task. They require an explicit historical date, use `source: backfill`, and must never be represented as a plain player-status edit. Never invent a date for an undated completion.
+Backfills are created by `mcp/scripts/backfill_completion_events.py` in the private tooling repository. It runs as a dry run by default; `--apply` writes. It takes a single game (`--game-slug`, `--kind`, `--date`) or a JSON batch (`--from-json`), and checks every row before writing. Each row needs an explicit historical date. The script writes only `completion_events` rows, never player-status or section edits. Use `source: backfill` for supplied dates and `source: history_seed` for dates taken from revision history. Never invent a date for an undated completion.
+
+After a backfill writes rows, trigger a manual site rebuild instead of waiting for the automatic debounced one. See "Site rebuild" in `AGENTS.md`.
 
 Correct a date by editing the completion event row in its Directus item form. `completed_on` is a plain date field. Add a note describing the correction. Do not use `date_updated` as the completion date.
 
