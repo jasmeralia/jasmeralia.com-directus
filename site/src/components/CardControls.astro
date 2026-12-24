@@ -1,7 +1,8 @@
 ---
 // Filter and sort bar for pages that list GameThumbCard. It renders hidden on
 // every page with a CsvHeader; the script reveals it and moves it above the card
-// grid only when the page actually has cards.
+// grid only when the page actually has cards. Its script also drives the
+// cards-per-row slider that CsvHeader renders beside the CSV button.
 import { directusFieldChoiceMap, getGenreNames } from "../lib/directus";
 import type { CardLabels, SortKey } from "../lib/card-filters";
 import { SORT_KEYS, SORT_LABELS } from "../lib/card-filters";
@@ -49,6 +50,7 @@ const labels: CardLabels = {
     type FilterKey,
     type SortKey,
   } from "../lib/card-filters";
+  import { countTracks, densityLabel, densityValueText, densityView, loadStep, saveStep } from "../lib/card-density";
 
   type Card = CardData & { element: HTMLElement };
 
@@ -99,6 +101,60 @@ const labels: CardLabels = {
       reverse.textContent = `${DIRECTION_LABELS[state.sort][direction]} \u21c5`;
     };
 
+    // The slider sits in the page header, outside the bar.
+    const density = document.querySelector<HTMLElement>("[data-density]") as HTMLElement;
+    const slider = density.querySelector<HTMLInputElement>("[data-density-slider]") as HTMLInputElement;
+    const readout = density.querySelector<HTMLElement>("[data-density-value]") as HTMLElement;
+    const storage = () => window.localStorage;
+    let preferredStep = loadStep(storage);
+
+    // Reads the stylesheet's column count from an empty copy of the grid, so the
+    // cards themselves are not laid out twice.
+    const measureGrid = () => {
+      const probe = grid.cloneNode(false) as HTMLElement;
+      probe.style.removeProperty("grid-template-columns");
+      probe.style.visibility = "hidden";
+      grid.after(probe);
+      const style = getComputedStyle(probe);
+      const base = countTracks(style.gridTemplateColumns);
+      const screen = base ? { base, width: probe.clientWidth, gap: parseFloat(style.columnGap) || 0 } : null;
+      probe.remove();
+      return screen;
+    };
+
+    const applyDensity = () => {
+      const screen = measureGrid();
+      density.hidden = !screen;
+      if (!screen) return;
+      const view = densityView(preferredStep, screen);
+      // The neutral step leaves the responsive stylesheet in charge.
+      if (view.step) grid.style.gridTemplateColumns = `repeat(${view.columns}, minmax(0, 1fr))`;
+      else grid.style.removeProperty("grid-template-columns");
+      slider.min = String(view.min);
+      slider.max = String(view.max);
+      slider.value = String(view.step);
+      slider.disabled = view.min === view.max;
+      slider.setAttribute("aria-valuetext", densityValueText(view.columns, view.step));
+      readout.textContent = densityLabel(view.columns, view.step);
+    };
+
+    slider.addEventListener("input", () => {
+      preferredStep = Number(slider.value);
+      saveStep(storage, preferredStep);
+      applyDensity();
+    });
+    let resizing: number | undefined;
+    window.addEventListener("resize", () => {
+      window.cancelAnimationFrame(resizing ?? 0);
+      resizing = window.requestAnimationFrame(applyDensity);
+    });
+    // A page restored by Back may predate a change made on a later page.
+    window.addEventListener("pageshow", (event) => {
+      if (!event.persisted) return;
+      preferredStep = loadStep(storage);
+      applyDensity();
+    });
+
     // Reordering thousands of nodes is only worth doing when the order changes.
     let order = `${defaultSort}:false`;
 
@@ -116,6 +172,8 @@ const labels: CardLabels = {
         return match;
       });
       empty.hidden = visible.length > 0;
+      // Filtering can add or remove the scrollbar, which changes the grid width.
+      applyDensity();
 
       const query = serializeCardState(state, defaultSort);
       clear.disabled = !query;
@@ -165,7 +223,10 @@ const labels: CardLabels = {
     grid.before(root);
     root.hidden = false;
     if (serializeCardState(state, defaultSort)) apply();
-    else showControls();
+    else {
+      showControls();
+      applyDensity();
+    }
   };
 
   setUp();

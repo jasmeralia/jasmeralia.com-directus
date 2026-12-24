@@ -1,5 +1,10 @@
 # Changelog
 
+## [1.0.341] - 2026-12-24
+- Game card pages: added a "Cards per row" slider beside the CSV button that adds or removes up to three columns relative to the screen's default layout. The choice is remembered in the browser and follows the default when the screen size changes.
+- Game cards: platform links now wrap instead of being cut off, and narrow cards use tighter spacing.
+- Footer links now wrap on very narrow screens instead of causing sideways scrolling.
+
 ## [1.0.340] - 2026-12-24
 - Game card play filters: added "Currently Complete" for Completed and Waiting for Update, plus "Tracked Progress" for In Progress and On Hold.
 

@@ -212,7 +212,7 @@ const progress = bundleProgress ?? (directProgress
 
 <style>
   .stack,.ring-rainbow,.gap-rainbow,.ring-gold,.gap-gold,.ring-status,.gap-status,.card{border-radius:12px;}
-  .stack{height:100%;display:flex;flex-direction:column;}
+  .stack{height:100%;display:flex;flex-direction:column;container-type:inline-size;}
   .ring-rainbow,.gap-rainbow,.ring-gold,.gap-gold,.ring-status,.gap-status{padding:0;background:transparent;display:flex;flex-direction:column;flex:1;}
   .ring-rainbow{
     padding:var(--ring-rainbow-pad,0);
@@ -242,7 +242,7 @@ const progress = bundleProgress ?? (directProgress
   .progress-bar{height:4px;border-radius:2px;background:#222;overflow:hidden;}
   .progress-fill{height:100%;background:#70b7ff;}
   .progress-label{margin-top:.2rem;font-size:.7rem;opacity:.75;}
-  .platform{display:flex;align-items:center;gap:.35rem;opacity:.85;font-size:.85rem;margin-top:.3rem;}
+  .platform{display:flex;flex-wrap:wrap;align-items:center;gap:.35rem;opacity:.85;font-size:.85rem;margin-top:.3rem;}
   .platform-link{display:flex;align-items:center;gap:.35rem;}
   .platform-link-edit,.platform-link-search-start{margin-left:.9rem;}
   .platform img{width:.9rem;height:.9rem;display:block;filter:brightness(0) saturate(100%) invert(67%) sepia(11%) saturate(1832%) hue-rotate(194deg) brightness(97%) contrast(96%);}
@@ -259,4 +259,10 @@ const progress = bundleProgress ?? (directProgress
   .tag-abandoned{background:#2a1515;border-color:#5a2020;color:#ff8080;}
   .tag-unreleased{background:#735514;border-color:#a67b22;color:#fff;}
   .tag-on-hiatus{background:#20192d;border-color:#49356b;color:#c3a4ff;}
+  /* Narrower than any default column; reached through the cards-per-row slider. */
+  @container (max-width:179px){
+    .meta{padding:.5rem;font-size:.85rem;overflow-wrap:anywhere;}
+    .subline{flex-wrap:wrap;}
+    .tag{font-size:.7rem;padding:.15rem .35rem;}
+  }
 </style>
