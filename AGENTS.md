@@ -69,6 +69,10 @@ Genre superset relationships are virtual site behavior configured in `site/src/l
 
 "Tier List: <list> - Missing + Genre: <genre>" filters share `site/src/lib/tier-coverage.ts` (matching a genre to its tier lists, selecting the missing games, the label) and `site/src/components/TierMissingGames.astro` (the page body). Add a narrower variant by passing that component a `condition`, as `filters/misc/avn-not-in-tier-tracked-progress.astro` does.
 
+## Card filter and sort bar
+
+Every page that lists `GameThumbCard` gets a client-side filter and sort bar. `CsvHeader.astro` renders `CardControls.astro`, which stays hidden unless the page has cards, so a new card page needs no extra wiring beyond using `CsvHeader`. Pass `defaultSort` to `CsvHeader` when a page's build order is not title A-Z. Each card carries its filter and sort values in `data-card` (`site/src/lib/card-data.ts`); the matching, sorting, URL state and CSV logic is in `site/src/lib/card-filters.ts`, which is bundled into the browser and must not import anything that reaches Directus. The dropdowns offer only what the page's own cards have (tier and Misc are fixed lists), so a scoped page can only be narrowed. Misc is a single-choice dropdown that combines section data, section style, content rating, reviewed, placeholder art, cover art, release year and walkthrough. A tier choice matches a rating on any published tier list.
+
 ## Progress displays
 
 Category progress chips show `Complete` when every row is complete; otherwise they

@@ -1,5 +1,9 @@
 # Changelog
 
+## [1.0.337] - 2026-12-23
+- Game card pages: added a filter and sort bar with title search; genre, play status, game status, engine, download platform and tier dropdowns; a Misc dropdown (section data and style, content rating, reviewed, placeholder art, cover art, release year, walkthrough); sorting by title, release year, date added, date updated or progress with a reverse toggle; and Clear all.
+- Filters and sort are kept in the page address, and the heading count and CSV download follow the filtered set.
+
 ## [1.0.336] - 2026-12-23
 - Filters: added "Tier List: AVNs - Missing + Genre: AVN + Tracked Progress", listing AVNs not in the AVN tier list whose play status is Completed, Waiting for Update, In Progress or On Hold.
 - Filters: a superset genre (Visual Novel, RPG) is again not listed or built as a page in the engine, game status, play status and section style combinations when it has no matches of its own, so it no longer repeats its sub-genre's list. This restores behavior lost in 1.0.244, and matches the note already shown on the filter index.

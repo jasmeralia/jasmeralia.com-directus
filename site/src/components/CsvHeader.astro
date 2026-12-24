@@ -1,16 +1,19 @@
 ---
-const { title, count, csvHref, csvName } = Astro.props;
+import CardControls from "./CardControls.astro";
+
+const { title, count, csvHref, csvName, defaultSort = "title" } = Astro.props;
 const label = typeof count === "number" ? `${title} (${count})` : title;
 ---
 
 <div class="header">
-  <h1>{label}</h1>
+  <h1 data-card-heading data-title={title} data-count={count}>{label}</h1>
   {csvHref ? (
-    <a class="csv-link" href={csvHref} download={csvName} aria-label="Download CSV">
+    <a class="csv-link" href={csvHref} download={csvName} aria-label="Download CSV" data-card-csv>
       CSV
     </a>
   ) : null}
 </div>
+<CardControls defaultSort={defaultSort} />
 
 <style>
   .header{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;}

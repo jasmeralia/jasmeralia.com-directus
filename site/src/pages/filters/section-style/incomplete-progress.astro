@@ -50,7 +50,7 @@ const csvHref = csvDataUri(gamesToCsv(filteredGames));
   </div>
   <main>
     <div class="panel">
-      <CsvHeader title="Section Data Present + Incomplete Progress (By Percent)" count={filteredGames.length} csvHref={csvHref} csvName={csvName} />
+      <CsvHeader title="Section Data Present + Incomplete Progress (By Percent)" count={filteredGames.length} csvHref={csvHref} csvName={csvName} defaultSort="progress" />
       <p>Games with a tracked progress percentage above 0% and below 100%, sorted by percent complete (highest first). Excludes games with a Waiting for Update played status.</p>
     </div>
     <ThumbnailBorderLegend />

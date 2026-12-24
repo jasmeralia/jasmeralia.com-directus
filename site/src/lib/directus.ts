@@ -342,6 +342,50 @@ export async function getTierChipsByGameId(gameIds: number[]): Promise<Map<numbe
   return new Map([...grouped].filter(([gameId]) => ids.has(gameId)));
 }
 
+let genreNamesRequest: Promise<Record<string, string>> | null = null;
+
+// Genre slug to name, cached because every card page needs it for its filter bar.
+export function getGenreNames(): Promise<Record<string, string>> {
+  genreNamesRequest ??= directusFetchItems<{ slug?: string | null; name?: string | null }>("genres", {
+    fields: ["slug", "name"],
+    limit: -1,
+  }).then((genres) => Object.fromEntries(
+    (genres ?? []).flatMap((genre) => (genre.slug && genre.name ? [[genre.slug, genre.name]] : [])),
+  )).catch((error) => {
+    genreNamesRequest = null;
+    throw error;
+  });
+  return genreNamesRequest;
+}
+
+let tierRatingsRequest: Promise<Map<number, string[]>> | null = null;
+
+// Every published tier rating (including U, which has no chip) per game. Cached
+// because each game card asks for it.
+export function getTierRatingsByGame(): Promise<Map<number, string[]>> {
+  tierRatingsRequest ??= directusFetchItems<{ rating?: string | null; game_id?: { id?: number } | null }>(
+    "tier_list_games",
+    {
+      fields: ["rating", "game_id.id"],
+      filter: { tier_list_id: { status: { _eq: "published" } } },
+      limit: -1,
+    },
+  ).then((entries) => {
+    const ratings = new Map<number, string[]>();
+    for (const entry of entries ?? []) {
+      const id = entry?.game_id?.id;
+      if (typeof id !== "number" || !entry.rating) continue;
+      const known = ratings.get(id) ?? [];
+      if (!known.includes(entry.rating)) ratings.set(id, [...known, entry.rating]);
+    }
+    return ratings;
+  }).catch((error) => {
+    tierRatingsRequest = null;
+    throw error;
+  });
+  return tierRatingsRequest;
+}
+
 export async function getReviewedGameIds(gameIds: number[]): Promise<Set<number>> {
   const ids = new Set(gameIds.filter((id) => typeof id === "number"));
   if (!ids.size) return new Set();

@@ -1,0 +1,184 @@
+---
+// Filter and sort bar for pages that list GameThumbCard. It renders hidden on
+// every page with a CsvHeader; the script reveals it and moves it above the card
+// grid only when the page actually has cards.
+import { directusFieldChoiceMap, getGenreNames } from "../lib/directus";
+import type { CardLabels, SortKey } from "../lib/card-filters";
+import { SORT_KEYS, SORT_LABELS } from "../lib/card-filters";
+
+const { defaultSort = "title" } = Astro.props as { defaultSort?: SortKey };
+
+const [genre, play, status] = await Promise.all([
+  getGenreNames(),
+  directusFieldChoiceMap("games", "player_status"),
+  directusFieldChoiceMap("games", "game_status"),
+]);
+const labels: CardLabels = {
+  genre,
+  play: Object.fromEntries(play),
+  status: Object.fromEntries(status),
+};
+---
+
+<div class="card-controls" data-card-controls data-default-sort={defaultSort} data-labels={JSON.stringify(labels)} data-pagefind-ignore hidden>
+  <div class="card-controls-row">
+    <input type="search" class="card-control" data-search placeholder="Filter titles" aria-label="Filter these games by title" autocomplete="off" />
+    <span class="card-controls-filters" data-filters></span>
+    <select class="card-control" data-sort aria-label="Sort by">
+      {SORT_KEYS.map((key) => <option value={key}>Sort: {SORT_LABELS[key]}</option>)}
+    </select>
+    <button type="button" class="card-control" data-reverse title="Reverse sort direction"></button>
+    <button type="button" class="card-control" data-clear disabled>Clear all</button>
+  </div>
+  <p data-empty hidden>No games match these filters. Use Clear all to start over.</p>
+</div>
+
+<script>
+  import {
+    DIRECTION_LABELS,
+    cardMatches,
+    defaultCardState,
+    filterCsvBySlug,
+    filterOptions,
+    isDescending,
+    parseCardState,
+    serializeCardState,
+    sortCards,
+    type CardData,
+    type CardLabels,
+    type FilterKey,
+    type SortKey,
+  } from "../lib/card-filters";
+
+  type Card = CardData & { element: HTMLElement };
+
+  const setUp = () => {
+    const root = document.querySelector<HTMLElement>("[data-card-controls]");
+    const cards: Card[] = [...document.querySelectorAll<HTMLElement>("[data-card]")]
+      .map((element) => ({ ...(JSON.parse(element.dataset.card ?? "{}") as CardData), element }));
+    const grid = cards[0]?.element.parentElement;
+    if (!root || !grid) return;
+
+    const find = <T extends Element>(selector: string) => root.querySelector<T>(selector) as T;
+    const search = find<HTMLInputElement>("[data-search]");
+    const sort = find<HTMLSelectElement>("[data-sort]");
+    const reverse = find<HTMLButtonElement>("[data-reverse]");
+    const clear = find<HTMLButtonElement>("[data-clear]");
+    const empty = find<HTMLElement>("[data-empty]");
+    const heading = document.querySelector<HTMLElement>("[data-card-heading]");
+    const csvLink = document.querySelector<HTMLAnchorElement>("[data-card-csv]");
+
+    const defaultSort = root.dataset.defaultSort as SortKey;
+    const definitions = filterOptions(cards, JSON.parse(root.dataset.labels ?? "{}") as CardLabels);
+    let state = parseCardState(location.search, defaultSort, definitions);
+    let visible: Card[] = cards;
+
+    const selects = new Map<FilterKey, HTMLSelectElement>(definitions.map(({ key, anyLabel, options }) => {
+      const select = document.createElement("select");
+      select.className = "card-control";
+      select.setAttribute("aria-label", anyLabel);
+      select.append(new Option(anyLabel, ""), ...options.map((option) => new Option(option.label, option.value)));
+      select.addEventListener("change", () => {
+        state.filters[key] = select.value;
+        apply();
+      });
+      find("[data-filters]").append(select);
+      return [key, select];
+    }));
+
+    const showControls = () => {
+      search.value = state.q;
+      sort.value = state.sort;
+      for (const [key, select] of selects) {
+        select.value = state.filters[key] ?? "";
+        select.classList.toggle("on", Boolean(select.value));
+      }
+      search.classList.toggle("on", Boolean(state.q.trim()));
+      reverse.classList.toggle("on", state.reverse);
+      const direction = isDescending(state.sort, state.reverse) ? "descending" : "ascending";
+      reverse.textContent = `${DIRECTION_LABELS[state.sort][direction]} \u21c5`;
+    };
+
+    // Reordering thousands of nodes is only worth doing when the order changes.
+    let order = `${defaultSort}:false`;
+
+    const apply = () => {
+      showControls();
+      const sorted = sortCards(cards, state.sort, state.reverse);
+      const nextOrder = `${state.sort}:${state.reverse}`;
+      if (nextOrder !== order) {
+        grid.append(...sorted.map((card) => card.element));
+        order = nextOrder;
+      }
+      visible = sorted.filter((card) => {
+        const match = cardMatches(card, state);
+        card.element.hidden = !match;
+        return match;
+      });
+      empty.hidden = visible.length > 0;
+
+      const query = serializeCardState(state, defaultSort);
+      clear.disabled = !query;
+      history.replaceState(history.state, "", `${location.pathname}${query}${location.hash}`);
+
+      if (heading?.dataset.count) {
+        const total = heading.dataset.count;
+        const filtered = Boolean(state.q.trim()) || Object.values(state.filters).some(Boolean);
+        heading.textContent = `${heading.dataset.title} (${filtered ? `${visible.length} of ${total}` : total})`;
+      }
+    };
+
+    let typing: number | undefined;
+    search.addEventListener("input", () => {
+      window.clearTimeout(typing);
+      typing = window.setTimeout(() => {
+        state.q = search.value;
+        apply();
+      }, 150);
+    });
+    sort.addEventListener("change", () => {
+      state.sort = sort.value as SortKey;
+      state.reverse = false;
+      apply();
+    });
+    reverse.addEventListener("click", () => {
+      state.reverse = !state.reverse;
+      apply();
+    });
+    clear.addEventListener("click", () => {
+      window.clearTimeout(typing);
+      state = defaultCardState(defaultSort);
+      apply();
+    });
+
+    // The CSV is rebuilt from the page's full export only when it is requested.
+    const fullCsv = csvLink?.getAttribute("href") ?? "";
+    csvLink?.addEventListener("click", () => {
+      const prefix = fullCsv.slice(0, fullCsv.indexOf(",") + 1);
+      const csv = filterCsvBySlug(
+        decodeURIComponent(fullCsv.slice(prefix.length)),
+        visible.map((card) => card.slug),
+      );
+      csvLink.href = `${prefix}${encodeURIComponent(csv)}`;
+    });
+
+    grid.before(root);
+    root.hidden = false;
+    if (serializeCardState(state, defaultSort)) apply();
+    else showControls();
+  };
+
+  setUp();
+</script>
+
+<style is:global>
+  .card-controls[hidden],[data-card][hidden]{display:none !important;}
+  .card-controls{margin:0 0 1rem;}
+  .card-controls-row{display:flex;flex-wrap:wrap;gap:6px;align-items:center;}
+  .card-controls-filters{display:contents;}
+  .card-control{height:30px;box-sizing:border-box;flex:1 1 100px;width:0;min-width:0;background:#1a1a2e;border:1px solid #2a2a3a;border-radius:6px;color:#eaeaea;font:inherit;font-size:.8rem;padding:2px 6px;text-overflow:ellipsis;}
+  input.card-control{flex-basis:120px;}
+  button.card-control{flex:0 0 auto;width:auto;white-space:nowrap;cursor:pointer;}
+  button.card-control:disabled{opacity:.45;cursor:default;}
+  .card-control.on{border-color:#9aa6ff;background:#252550;}
+</style>

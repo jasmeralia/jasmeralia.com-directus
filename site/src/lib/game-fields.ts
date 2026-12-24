@@ -10,6 +10,8 @@ export const GAME_THUMB_FIELDS = [
   "cover_is_placeholder",
   "game_status",
   "player_status",
+  "date_created",
+  "date_updated",
   ...artFields(),
   "genres.id",
   "genres.genres_id.id",

@@ -15,6 +15,8 @@ import {
   getReviewedGameIds,
   getSTierGameIds,
   getTierChipsByGameId,
+  getTierRatingsByGame,
+  getGenreNames,
   isFamilySharingDisabled,
   listPublishedTierListSlugs,
   siteBaseUrl,
@@ -310,6 +312,46 @@ describe("published tier-list helpers", () => {
     expect(listUrl.searchParams.get("filter[slug][_eq]")).toBe("favorites");
     expect(gamesUrl.searchParams.get("filter[tier_list_id][_eq]")).toBe("12");
     expect(gamesUrl.searchParams.get("fields")).toContain("game_id.links.url");
+  });
+
+  it("groups published tier ratings by game and fetches them once", async () => {
+    const fetchMock = mockDirectusFetch([{
+      match: "/items/tier_list_games?",
+      data: [
+        { rating: "S", game_id: { id: 1 } },
+        { rating: "U", game_id: { id: 1 } },
+        { rating: "S", game_id: { id: 1 } },
+        { rating: null, game_id: { id: 2 } },
+        { rating: "A", game_id: null },
+      ],
+    }]);
+    await expect(getTierRatingsByGame()).resolves.toEqual(new Map([[1, ["S", "U"]]]));
+    await getTierRatingsByGame();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("maps genre slugs to names and fetches them once", async () => {
+    const fetchMock = mockDirectusFetch([{
+      match: "/items/genres?",
+      data: [{ slug: "avn", name: "AVN" }, { slug: null, name: "Broken" }],
+    }]);
+    await expect(getGenreNames()).resolves.toEqual({ avn: "AVN" });
+    await getGenreNames();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("retries the cached card lookups after a failed request", async () => {
+    vi.resetModules();
+    const fresh = await import("./directus");
+    vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new Error("offline")));
+    await expect(fresh.getGenreNames()).rejects.toThrow("offline");
+    await expect(fresh.getTierRatingsByGame()).rejects.toThrow("offline");
+    mockDirectusFetch([
+      { match: "/items/genres?", data: [] },
+      { match: "/items/tier_list_games?", data: [] },
+    ]);
+    await expect(fresh.getGenreNames()).resolves.toEqual({});
+    await expect(fresh.getTierRatingsByGame()).resolves.toEqual(new Map());
   });
 
   it("returns no S-tier IDs without numeric input and filters malformed result rows", async () => {
