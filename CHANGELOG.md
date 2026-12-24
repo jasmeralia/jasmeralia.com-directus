@@ -1,8 +1,11 @@
 # Changelog
 
+## [1.0.339] - 2026-12-23
+- Filters: added "Completion Date - Missing" for completed and waiting-for-update games without a matching standalone completion event. Bundle members are not included.
+
 ## [1.0.338] - 2026-12-23
 - Completed feed: use dated completion events for final completions and available-content milestones, preserve legacy final GUIDs, and derive publication dates from Los Angeles calendar days.
-- Completion dates: document the proposed event schema, manual flow, backfill, and correction process. Directus setup remains a separately approved step.
+- Completion dates: document the live event collection and manual flows, plus the backfill and correction process.
 
 ## [1.0.337] - 2026-12-23
 - Game card pages: added a filter and sort bar with title search; genre, play status, game status, engine, download platform and tier dropdowns; a Misc dropdown (section data and style, content rating, reviewed, placeholder art, cover art, release year, walkthrough); sorting by title, release year, date added, date updated or progress with a reverse toggle; and Clear all.
