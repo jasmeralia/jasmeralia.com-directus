@@ -20,4 +20,4 @@ agents/scripts that connect from the LAN.
 ## Notes
 - Directus is private (not exposed publicly).
 - Static site is built in the builder container and published to S3/CloudFront.
-- `/feed-completed.xml` queries games and bundle members currently marked `completed`, independently of changelog feed events, and includes the 50 most recently updated entries.
+- `/feed-completed.xml` reads dated `completion_events`, independently of changelog feed events, and includes up to 50 final completion and available-content milestones. Undated status changes are not assigned an invented date.
