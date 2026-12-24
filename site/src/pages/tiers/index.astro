@@ -1,19 +1,23 @@
 ---
 import BaseLayout from "../../layouts/BaseLayout.astro";
-import { directusFetchItems } from "../../lib/directus";
+import { directusFetchItems, directusFetchRaw } from "../../lib/directus";
 import { sortByTitle } from "../../lib/list-format";
 import { formatDate } from "../../lib/date";
+import { latestTierListUpdateDates, type TierListEntryActivity } from "../../lib/tier-list-updated";
 
-const [tiersRaw, allTierGames] = await Promise.all([
+const [tiersRaw, allTierGames, tierGameActivities] = await Promise.all([
   directusFetchItems("tier_lists", {
     fields: ["id", "title", "slug", "description", "updated_at", "nsfw"],
     filter: { status: { _eq: "published" } },
     limit: -1,
   }),
   directusFetchItems("tier_list_games", {
-    fields: ["tier_list_id"],
+    fields: ["id", "tier_list_id"],
     limit: -1,
   }),
+  directusFetchRaw<{ data?: TierListEntryActivity[] }>(
+    "/activity?filter[collection][_eq]=tier_list_games&filter[action][_in]=create,update&sort=-timestamp,-id&limit=-1&fields=id,item,timestamp",
+  ),
 ]);
 const tiers = sortByTitle(tiersRaw);
 const countsByTierList = new Map<number, number>();
@@ -21,6 +25,11 @@ for (const entry of allTierGames ?? []) {
   const id = entry?.tier_list_id;
   if (typeof id === "number") countsByTierList.set(id, (countsByTierList.get(id) ?? 0) + 1);
 }
+const updatedAtByTierList = latestTierListUpdateDates(
+  allTierGames ?? [],
+  tierGameActivities.data ?? [],
+  new Map((tiers ?? []).map((tier) => [tier.id, tier.updated_at ?? null])),
+);
 const countTierEntries = (tier) => countsByTierList.get(tier?.id) ?? 0;
 
 const description = `Browse all ${tiers.length} published tier lists by Jasmeralia.`;
@@ -49,8 +58,8 @@ const description = `Browse all ${tiers.length} published tier lists by Jasmeral
               <a href={`/tiers/${t.slug}/index.html`}>{t.title}</a>
               {t.nsfw ? <span class="content-rating-badge">NSFW</span> : null}
               <span style="opacity:.7;"> ({countTierEntries(t)})</span>
-              {t.updated_at ? (
-                <div class="desc">Updated: {formatDate(t.updated_at)}</div>
+              {updatedAtByTierList.get(t.id) ? (
+                <div class="desc">Updated: {formatDate(updatedAtByTierList.get(t.id))}</div>
               ) : null}
               {t.description ? <div class={`desc${t.nsfw ? " nsfw-text" : ""}`}>{t.description}</div> : null}
             </div>
