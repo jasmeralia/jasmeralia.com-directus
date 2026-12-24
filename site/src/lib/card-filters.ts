@@ -46,6 +46,19 @@ export const DIRECTION_LABELS: Record<SortKey, { ascending: string; descending: 
 const FILTER_KEYS = ["genre", "play", "status", "engine", "platform", "tier", "misc"] as const;
 export type FilterKey = (typeof FILTER_KEYS)[number];
 
+const PLAY_STATUS_GROUPS = [
+  {
+    value: "group:currently_complete",
+    label: "Currently Complete",
+    statuses: ["completed", "waiting_for_update"],
+  },
+  {
+    value: "group:tracked_progress",
+    label: "Tracked Progress",
+    statuses: ["in_progress", "on_hold"],
+  },
+] as const;
+
 export type CardState = {
   q: string;
   sort: SortKey;
@@ -115,6 +128,10 @@ export const cardMatches = (card: CardData, state: CardState): boolean => {
   if (needle && !card.t.toLowerCase().includes(needle)) return false;
   return FILTER_KEYS.every((key) => {
     const selected = state.filters[key];
+    if (key === "play" && selected?.startsWith("group:")) {
+      const group = PLAY_STATUS_GROUPS.find(({ value }) => value === selected);
+      return Boolean(group && card.p && group.statuses.some((status) => status === card.p));
+    }
     return !selected || VALUES[key](card).includes(selected);
   });
 };
@@ -164,9 +181,17 @@ export const filterOptions = (cards: CardData[], labels: CardLabels): FilterDefi
       .map(({ value, name }) => ({ value, label: `${prefix}: ${name}` })),
   });
 
+  const playValues = distinct(cards.flatMap(VALUES.play));
+  const playOptions = [
+    ...playValues.map((value) => ({ value, label: `Play: ${labels.play[value] ?? value}` })),
+    ...PLAY_STATUS_GROUPS
+      .filter(({ statuses }) => statuses.some((status) => playValues.includes(status)))
+      .map(({ value, label }) => ({ value, label: `Play: ${label}` })),
+  ].sort((a, b) => compareLabels(a.label, b.label));
+
   return [
     present("genre", "Genre", "Genre", (value) => labels.genre[value] ?? value),
-    present("play", "Play status", "Play", (value) => labels.play[value] ?? value),
+    { key: "play", anyLabel: "Play status", options: playOptions },
     present("status", "Game status", "Game", (value) => labels.status[value] ?? value),
     present("engine", "Engine", "Engine", (value) => value),
     present("platform", "Platform", "Platform", (value) => PLATFORM_LABELS[value] ?? value),

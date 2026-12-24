@@ -1,5 +1,8 @@
 # Changelog
 
+## [1.0.340] - 2026-12-24
+- Game card play filters: added "Currently Complete" for Completed and Waiting for Update, plus "Tracked Progress" for In Progress and On Hold.
+
 ## [1.0.339] - 2026-12-23
 - Filters: added "Completion Date - Missing" for completed and waiting-for-update games without a matching standalone completion event. Bundle members are not included.
 
