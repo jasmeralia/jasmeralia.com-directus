@@ -33,6 +33,10 @@ describe("game section helpers", () => {
     ["Story", "Stories"],
     ["Day", "Days"],
     ["Chapter", "Chapters"],
+    ["Match", "Matches"],
+    ["Box", "Boxes"],
+    ["Batch", "Batches"],
+    ["Quest", "Quests"],
   ])("pluralizes %s", (noun, expected) => {
     expect(pluralizeNoun(noun)).toBe(expected);
   });

@@ -1,5 +1,8 @@
 # Changelog
 
+## [1.0.342] - 2026-12-25
+- Game pages: section counts now pluralize nouns ending in s, x, z, ch, or sh correctly, so "1/102 Match" reads "41/102 Matches" instead of "Matchs".
+
 ## [1.0.341] - 2026-12-24
 - Game card pages: added a "Cards per row" slider beside the CSV button that adds or removes up to three columns relative to the screen's default layout. The choice is remembered in the browser and follows the default when the screen size changes.
 - Game cards: platform links now wrap instead of being cut off, and narrow cards use tighter spacing.
