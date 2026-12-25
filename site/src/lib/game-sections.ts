@@ -37,8 +37,11 @@ export const sectionRenderCountLabel = (
   ? `(~${section.render_count} renders)`
   : null;
 
-export const pluralizeNoun = (noun: string): string =>
-  /[^aeiou]y$/i.test(noun) ? `${noun.slice(0, -1)}ies` : `${noun}s`;
+export const pluralizeNoun = (noun: string): string => {
+  if (/[^aeiou]y$/i.test(noun)) return `${noun.slice(0, -1)}ies`;
+  if (/(s|x|z|ch|sh)$/i.test(noun)) return `${noun}es`;
+  return `${noun}s`;
+};
 
 export const orderedSections = (
   sections: GameSection[] | null | undefined,
