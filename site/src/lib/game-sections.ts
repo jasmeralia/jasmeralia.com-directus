@@ -21,7 +21,7 @@ export const matchesSectionRowFilter = (
 ): boolean => {
   if (filter === "all") return true;
   if (filter === "complete") return Boolean(section.completed);
-  if (filter === "active") return Boolean(section.is_active);
+  if (filter === "active") return Boolean(section.is_active) && !section.completed;
   return !section.completed;
 };
 

@@ -166,15 +166,17 @@ describe("game section helpers", () => {
     expect(sectionRenderProgressPercent(section, 2, null)).toBeNull();
   });
 
-  it("filters nonlinear rows by completion flags and is_active independently", () => {
+  it("excludes completed quests from the active filter", () => {
     const activeCompleted = { completed: true, is_active: true };
     const inactiveOpen = { completed: false, is_active: false };
+    const activeOpen = { completed: false, is_active: true };
     expect(matchesSectionRowFilter(activeCompleted, "all")).toBe(true);
     expect(matchesSectionRowFilter(activeCompleted, "complete")).toBe(true);
-    expect(matchesSectionRowFilter(activeCompleted, "active")).toBe(true);
+    expect(matchesSectionRowFilter(activeCompleted, "active")).toBe(false);
     expect(matchesSectionRowFilter(activeCompleted, "incomplete")).toBe(false);
     expect(matchesSectionRowFilter(inactiveOpen, "incomplete")).toBe(true);
     expect(matchesSectionRowFilter(inactiveOpen, "active")).toBe(false);
+    expect(matchesSectionRowFilter(activeOpen, "active")).toBe(true);
   });
 });
 
