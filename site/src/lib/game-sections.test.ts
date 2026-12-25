@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  buildSectionTree,
   directGameSections,
   directGameSectionsByPosition,
   groupSectionsByCategory,
@@ -710,5 +711,100 @@ describe("groupSectionsByCategory", () => {
 
   it("returns an empty array for an empty input", () => {
     expect(groupSectionsByCategory([])).toEqual([]);
+  });
+});
+
+describe("buildSectionTree", () => {
+  const row = (number: number, group_id: number | null, title = `Row ${number}`): GameSection => ({
+    number,
+    title,
+    group_id,
+  });
+  const group = (
+    id: number,
+    parent_id: number | null,
+    title: string,
+    sort: number | null = id,
+  ) => ({ id, parent_id, bundle_member_id: null, sort, title, kind: null });
+
+  const titlesOf = (items: ReturnType<typeof buildSectionTree>): string[] =>
+    items.map((item) => (item.kind === "row" ? item.section.title : `[${item.title}]`));
+
+  it("returns flat rows in number order when there are no groups", () => {
+    const tree = buildSectionTree([], [row(2, null), row(1, null)]);
+    expect(titlesOf(tree)).toEqual(["Row 1", "Row 2"]);
+  });
+
+  it("nests rows under groups at any depth without a fixed level count", () => {
+    const groups = [
+      group(1, null, "Act I"),
+      group(2, 1, "Chapter 1"),
+      group(3, 2, "Deep Level"),
+      group(4, 2, "Chapter 2"),
+    ];
+    const sections = [
+      row(1, 3, "Fight A"),
+      row(2, 4, "Fight B"),
+      row(3, 1, "Intro"),
+    ];
+    const tree = buildSectionTree(groups, sections);
+    expect(tree).toHaveLength(1);
+    const act = tree[0];
+    expect(act.kind).toBe("group");
+    if (act.kind !== "group") return;
+    expect(act.rows.map((r) => r.title)).toEqual(["Fight A", "Fight B", "Intro"]);
+    expect(titlesOf(act.children)).toEqual(["[Chapter 1]", "Intro"]);
+    const chapter1 = act.children[0];
+    expect(chapter1.kind).toBe("group");
+    if (chapter1.kind !== "group") return;
+    expect(titlesOf(chapter1.children)).toEqual(["[Deep Level]", "[Chapter 2]"]);
+  });
+
+  it("orders siblings by their first descendant row, not by group sort", () => {
+    const groups = [group(1, null, "Later act", 1), group(2, null, "Earlier act", 99)];
+    const sections = [row(1, 2, "Early"), row(5, 1, "Late")];
+    expect(titlesOf(buildSectionTree(groups, sections))).toEqual(["[Earlier act]", "[Later act]"]);
+  });
+
+  it("uses the supplied key for ordering (sort for nonlinear)", () => {
+    const sections: GameSection[] = [
+      { ...row(1, null, "Quest A"), sort: 9 },
+      { ...row(1, null, "Quest B"), sort: 2 },
+    ];
+    const tree = buildSectionTree([], sections, (s) => s.sort ?? s.number);
+    expect(titlesOf(tree)).toEqual(["Quest B", "Quest A"]);
+  });
+
+  it("drops groups with no rows", () => {
+    const tree = buildSectionTree([group(1, null, "Empty")], [row(1, null)]);
+    expect(titlesOf(tree)).toEqual(["Row 1"]);
+  });
+
+  it("keeps rows whose group is unknown visible as top-level rows", () => {
+    const tree = buildSectionTree([group(1, null, "Act")], [row(1, 999, "Orphan")]);
+    expect(titlesOf(tree)).toEqual(["Orphan"]);
+  });
+
+  it("treats a group whose parent is unknown as a root", () => {
+    const tree = buildSectionTree([group(2, 404, "Lost chapter")], [row(1, 2, "Fight")]);
+    expect(titlesOf(tree)).toEqual(["[Lost chapter]"]);
+  });
+
+  it("terminates on a parent cycle and keeps every row", () => {
+    const groups = [group(1, 2, "A"), group(2, 1, "B")];
+    const sections = [row(1, 1, "In A"), row(2, 2, "In B")];
+    const tree = buildSectionTree(groups, sections);
+    const flat = tree.flatMap((item) => (item.kind === "row" ? [item.section] : item.rows));
+    expect(flat.map((r) => r.title).sort()).toEqual(["In A", "In B"]);
+  });
+
+  it("accepts many-to-one relation objects for group_id and parent_id", () => {
+    const groups = [
+      { id: 1, parent_id: null, bundle_member_id: null, sort: 1, title: "Act", kind: null },
+      { id: 2, parent_id: { id: 1 }, bundle_member_id: null, sort: 1, title: "Chapter", kind: null },
+    ];
+    const sections = [{ number: 1, title: "Fight", group_id: { id: 2 } } as GameSection];
+    const tree = buildSectionTree(groups as never, sections);
+    expect(titlesOf(tree)).toEqual(["[Act]"]);
   });
 });

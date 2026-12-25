@@ -1,5 +1,8 @@
 # Changelog
 
+## [1.0.343] - 2026-12-25
+- Game pages: sections can now be nested into groups (for example Act -> Chapter -> Mission) through the new `game_section_groups` collection. Games without groups keep the flat category labels. Section row filters count each row once, even when groups are nested.
+
 ## [1.0.342] - 2026-12-25
 - Game pages: section counts now pluralize nouns ending in s, x, z, ch, or sh correctly, so "1/102 Match" reads "41/102 Matches" instead of "Matchs".
 
