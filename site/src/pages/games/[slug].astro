@@ -6,13 +6,14 @@ import { artFields, artTabFields, buildArtTab, coverImage } from "../../lib/game
 import { downloadLinks, otherLinks, otherLinkText, walkthroughLinks, walkthroughTextNotes, getLinkMeta, steamDbAppUrl } from "../../lib/download-link";
 import { buildGameHistory } from "../../lib/game-history";
 import { effectiveSectionStyle, orderedBundleMembers, shouldShowParentWaitingProgress, type GameBundleMember } from "../../lib/game-bundles";
-import { directGameSections, directGameSectionsByPosition, groupSectionsByCategory, isSectionCategoryComplete, isSectionComplete, orderedSections, pluralizeNoun, sectionCategoryCompletionPercent, sectionNoun, sectionProgressSummary, sectionRenderCountLabel, sectionRenderProgressPercent, type GameSection } from "../../lib/game-sections";
+import { buildSectionTree, directGameSections, directGameSectionsByPosition, groupSectionsByCategory, isSectionCategoryComplete, isSectionComplete, orderedSections, pluralizeNoun, sectionCategoryCompletionPercent, sectionNoun, sectionProgressSummary, sectionRenderCountLabel, sectionRenderProgressPercent, type GameSection } from "../../lib/game-sections";
 import { fetchActivity, fetchRevisions } from "../../lib/changelog";
 import { relationId, type SectionParent } from "../../lib/section-events";
 import { compareLabels } from "../../lib/list-format";
 import { isGameNsfw } from "../../lib/nsfw";
 import { hasGenreMembership } from "../../lib/genre-supersets";
 import CollapsibleGroup from "../../components/CollapsibleGroup.astro";
+import SectionTree from "../../components/SectionTree.astro";
 import GroupToggleControls from "../../components/GroupToggleControls.astro";
 import GameSectionProgress from "../../components/GameSectionProgress.astro";
 import SectionRenderChart from "../../components/SectionRenderChart.astro";
@@ -80,6 +81,13 @@ export async function getStaticPaths() {
     'sections.is_ending',
     'sections.is_active',
     'sections.bundle_member_id',
+    'sections.group_id',
+    'section_groups.id',
+    'section_groups.parent_id',
+    'section_groups.bundle_member_id',
+    'section_groups.sort',
+    'section_groups.title',
+    'section_groups.kind',
     'music_lists.id',
     'music_lists.sort',
     'music_lists.title',
@@ -112,6 +120,7 @@ export async function getStaticPaths() {
     'bundle_members.sections.render_count',
     'bundle_members.sections.category',
     'bundle_members.sections.completed',
+    'bundle_members.sections.group_id',
     'bundle_members.source_game_id.id',
     'bundle_members.source_game_id.title',
     'bundle_members.source_game_id.slug',
@@ -348,6 +357,15 @@ const displaySections = isNonlinear ? directGameSectionsByPosition(game.sections
 const sectionGroups = isNonlinear ? groupSectionsByCategory(displaySections) : [];
 const linearHasCategories = !isNonlinear && sections.some((section) => section.category);
 const linearSectionGroups = linearHasCategories ? groupSectionsByCategory(sections) : [];
+// Nested groups (game_section_groups) take over from the flat `category` labels
+// when a game has any. Nonlinear games order rows by `sort`, linear by `number`.
+const directSectionGroups = (game.section_groups ?? []).filter(
+  (group) => relationId(group.bundle_member_id) === null,
+);
+const sectionTree = directSectionGroups.length > 0
+  ? buildSectionTree(directSectionGroups, isNonlinear ? displaySections : sections,
+    isNonlinear ? (section) => section.sort ?? section.number : undefined)
+  : null;
 const directProgress = sectionProgressSummary(game);
 const includedIn = (game.included_in_bundles ?? [])
   .map((membership) => membership?.games_id)
@@ -860,6 +878,10 @@ const coverStackStyle = [
               const memberSections = orderedSections(member.sections);
               const memberSectionGroups = groupSectionsByCategory(memberSections);
               const memberHasCategories = memberSections.some((section) => Boolean(section.category));
+              const memberGroups = (game.section_groups ?? []).filter(
+                (group) => relationId(group.bundle_member_id) === member.id,
+              );
+              const memberTree = memberGroups.length > 0 ? buildSectionTree(memberGroups, memberSections) : null;
               const memberNoun = sectionNoun(member.section_noun);
               const memberGenreSlugs = (source?.genres ?? [])
                 .map((entry) => entry?.genres_id?.slug)
@@ -918,7 +940,9 @@ const coverStackStyle = [
                   {sectionStatus === "tracked" && memberSections.length > 0 ? (
                     <details open>
                       <summary>Section data ({memberSections.length} {pluralizeNoun(memberNoun)})</summary>
-                      {memberHasCategories ? (
+                      {memberTree ? (
+                        <SectionTree items={memberTree} mode="linear" entry={member} current={memberCurrent} currentRender={member.current_render} showRenderCount={memberHasVisualNovelGenre} />
+                      ) : memberHasCategories ? (
                         memberSectionGroups.map((group) => (
                           <div class="quest-category">
                             {group.category ? (
@@ -986,7 +1010,9 @@ const coverStackStyle = [
                 <GroupToggleControls label="Expand or collapse quest groups" />
               </div>
             ) : null}
-            {sectionGroups.map((group) => (
+            {sectionTree ? (
+              <SectionTree items={sectionTree} mode="nonlinear" entry={game} current={current} currentRender={game.current_render} />
+            ) : sectionGroups.map((group) => (
               <CollapsibleGroup
                 title={group.category ?? "Ungrouped"}
                 complete={isSectionCategoryComplete(group.sections, game)}
@@ -1023,7 +1049,9 @@ const coverStackStyle = [
           ) : (
             <p class="sections-summary">{sections.length} {pluralizeNoun(noun)}</p>
           )}
-          {linearHasCategories ? (
+          {sectionTree ? (
+            <SectionTree items={sectionTree} mode="linear" entry={game} current={current} currentRender={game.current_render} showRenderCount={gameHasVisualNovelGenre} />
+          ) : linearHasCategories ? (
             linearSectionGroups.map((group) => (
               <div class="quest-category">
                 {group.category ? (
@@ -1148,20 +1176,22 @@ const coverStackStyle = [
     if (!filterButtons.length || !groups.length) return;
 
     const updateFilter = (filter: SectionRowFilter) => {
+      // Groups nest, so count each row once across the whole list and show a
+      // group while any row beneath it (at any depth) is visible.
+      const allRows = Array.from(document.querySelectorAll<HTMLElement>("[data-section-row]"));
       let visible = 0;
+      for (const row of allRows) {
+        const matches = matchesSectionRowFilter({
+          completed: row.dataset.completed === "true",
+          is_active: row.dataset.active === "true",
+        }, filter);
+        row.hidden = !matches;
+        if (matches) visible += 1;
+      }
       for (const group of groups) {
-        const rows = Array.from(group.querySelectorAll<HTMLElement>("[data-section-row]"));
-        let groupVisible = 0;
-        for (const row of rows) {
-          const matches = matchesSectionRowFilter({
-            completed: row.dataset.completed === "true",
-            is_active: row.dataset.active === "true",
-          }, filter);
-          row.hidden = !matches;
-          if (matches) groupVisible += 1;
-        }
-        group.hidden = groupVisible === 0;
-        visible += groupVisible;
+        const hasVisibleRow = Array.from(group.querySelectorAll<HTMLElement>("[data-section-row]"))
+          .some((row) => !row.hidden);
+        group.hidden = !hasVisibleRow;
       }
       for (const button of filterButtons) {
         const selected = button.dataset.sectionFilter === filter;

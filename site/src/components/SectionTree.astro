@@ -1,0 +1,122 @@
+---
+import CollapsibleGroup from "./CollapsibleGroup.astro";
+import SectionTree from "./SectionTree.astro";
+import {
+  isSectionCategoryComplete,
+  isSectionComplete,
+  sectionCategoryCompletionPercent,
+  sectionRenderCountLabel,
+  sectionRenderProgressPercent,
+  type GameSection,
+  type SectionTreeGroup,
+  type SectionTreeItem,
+} from "../lib/game-sections";
+
+interface Props {
+  items: SectionTreeItem[];
+  /** "linear" renders a current-section position; "nonlinear" renders quest rows with filter data. */
+  mode: "linear" | "nonlinear";
+  /** The game or bundle member whose progress is being shown. */
+  entry: {
+    current_section?: number | null;
+    current_render?: number | null;
+    player_status?: string | null;
+    section_style?: string | null;
+  };
+  current?: number | null;
+  currentRender?: number | null;
+  showRenderCount?: boolean;
+  depth?: number;
+}
+
+const {
+  items,
+  mode,
+  entry,
+  current = null,
+  currentRender = null,
+  showRenderCount = false,
+  depth = 0,
+} = Astro.props;
+
+// Consecutive rows share one list; each group gets its own nested block.
+type Segment =
+  | { type: "rows"; rows: GameSection[] }
+  | { type: "group"; node: SectionTreeGroup };
+const segments: Segment[] = [];
+for (const item of items) {
+  if (item.kind === "group") {
+    segments.push({ type: "group", node: item });
+  } else {
+    const last = segments[segments.length - 1];
+    if (last && last.type === "rows") last.rows.push(item.section);
+    else segments.push({ type: "rows", rows: [item.section] });
+  }
+}
+
+const Heading = depth === 0 ? "h4" : depth === 1 ? "h5" : "h6";
+const renderSuffix = (section: GameSection) => {
+  const count = showRenderCount ? sectionRenderCountLabel(section, true) : null;
+  const progress = sectionRenderProgressPercent(section, current, currentRender);
+  return { count, progress };
+};
+---
+
+{segments.map((segment) => segment.type === "group" ? (
+  mode === "nonlinear" ? (
+    <CollapsibleGroup
+      title={segment.node.title}
+      complete={isSectionCategoryComplete(segment.node.rows, entry)}
+      meta={`${sectionCategoryCompletionPercent(segment.node.rows, entry)}%`}
+      data-section-group
+    >
+      <SectionTree items={segment.node.children} mode={mode} entry={entry} current={current} currentRender={currentRender} showRenderCount={showRenderCount} depth={depth + 1} />
+    </CollapsibleGroup>
+  ) : (
+    <div class="quest-category section-tree-group" data-depth={depth}>
+      <Heading class="quest-category-title">
+        {segment.node.title}
+        {isSectionCategoryComplete(segment.node.rows, entry) ? (
+          <span class="category-complete">Complete</span>
+        ) : <span class="category-progress">{sectionCategoryCompletionPercent(segment.node.rows, entry)}%</span>}
+      </Heading>
+      <SectionTree items={segment.node.children} mode={mode} entry={entry} current={current} currentRender={currentRender} showRenderCount={showRenderCount} depth={depth + 1} />
+    </div>
+  )
+) : mode === "nonlinear" ? (
+  <ul class="sections-list quest-list">
+    {segment.rows.map((section) => (
+      <li
+        class:list={{
+          "quest-completed": isSectionComplete(section, entry),
+          "is-ending": section.is_ending,
+          "current-section": section.is_active && !isSectionComplete(section, entry),
+        }}
+        data-section-row
+        data-completed={section.completed ? "true" : "false"}
+        data-active={section.is_active ? "true" : "false"}
+      >
+        {section.title}
+        {section.is_ending ? <span class="quest-ending-badge">(Ending)</span> : null}
+        {section.is_active && !section.completed ? <span class="quest-active-badge">(Active)</span> : null}
+      </li>
+    ))}
+  </ul>
+) : (
+  <ol class="sections-list">
+    {segment.rows.map((section) => {
+      const { count, progress } = renderSuffix(section);
+      return (
+        <li
+          class:list={{
+            "current-section": section.number === current && !isSectionComplete(section, entry),
+            "section-completed": isSectionComplete(section, entry),
+          }}
+          aria-current={section.number === current && !isSectionComplete(section, entry) ? "step" : undefined}
+        >
+          {section.title}{count ? <span class="section-render-count"> {count}</span> : null}{progress !== null ? <span class="section-render-count"> ({progress}%)</span> : null}
+        </li>
+      );
+    })}
+  </ol>
+))}

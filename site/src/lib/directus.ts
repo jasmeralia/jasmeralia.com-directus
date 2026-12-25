@@ -243,6 +243,12 @@ function gamesSectionsDeepDefaults(
     deep.sections = { _limit: -1 };
   }
   if (
+    !("section_groups" in deep) &&
+    fields.some((field) => field === "section_groups" || field.startsWith("section_groups."))
+  ) {
+    deep.section_groups = { _limit: -1 };
+  }
+  if (
     !("bundle_members" in deep) &&
     fields.some((field) => field.startsWith("bundle_members.sections."))
   ) {

@@ -10,6 +10,7 @@ export type GameSection = {
   is_active?: boolean | null;
   games_id?: number | { id?: number } | null;
   bundle_member_id?: number | { id?: number } | null;
+  group_id?: number | { id?: number } | null;
 };
 
 export type SectionRowFilter = "all" | "incomplete" | "complete" | "active";
@@ -153,6 +154,122 @@ export const groupSectionsByCategory = (
   }
   return groups;
 };
+
+// A node in a nested section group (Act -> Chapter -> Mission, ...). Groups
+// form an adjacency list (`parent_id`), so depth is not limited by the schema.
+// Every group carries all of its descendant rows so that progress can be
+// computed per level with the same helpers used for flat groups.
+export type SectionTreeGroup = {
+  kind: "group";
+  id: number;
+  title: string;
+  label: string | null;
+  children: SectionTreeItem[];
+  rows: GameSection[];
+};
+
+export type SectionTreeItem =
+  | SectionTreeGroup
+  | { kind: "row"; section: GameSection };
+
+export type SectionGroup = {
+  id: number;
+  parent_id?: number | { id?: number } | null;
+  bundle_member_id?: number | { id?: number } | null;
+  sort?: number | null;
+  title: string;
+  kind?: string | null;
+};
+
+const relationId = (value: number | { id?: number | null } | null | undefined): number | null => {
+  if (typeof value === "number") return value;
+  if (value && typeof value === "object" && typeof value.id === "number") return value.id;
+  return null;
+};
+
+// Builds the group tree for one game (or one bundle member). Callers pass only
+// the groups and rows that belong to that scope. Rows keep their own number or
+// sort order; each sibling is placed by the smallest key among its descendant
+// rows, so display order always agrees with row order. Groups without rows are
+// dropped. A row whose group is unknown, or a group whose parent is unknown or
+// part of a cycle, is treated as top level, so nothing is hidden by bad data.
+export const buildSectionTree = (
+  groups: SectionGroup[] | null | undefined,
+  sections: GameSection[] | null | undefined,
+  keyOf: (section: GameSection) => number = (section) => section.number,
+): SectionTreeItem[] => {
+  const byId = new Map<number, SectionGroup>();
+  for (const group of groups ?? []) {
+    if (typeof group.id === "number") byId.set(group.id, group);
+  }
+
+  const parentOf = new Map<number, number | null>();
+  for (const [id, group] of byId) {
+    const parent = relationId(group.parent_id);
+    parentOf.set(id, parent !== null && byId.has(parent) ? parent : null);
+  }
+  for (const id of byId.keys()) {
+    const seen = new Set<number>([id]);
+    let cursor = parentOf.get(id) ?? null;
+    while (cursor !== null) {
+      if (seen.has(cursor)) {
+        parentOf.set(id, null);
+        break;
+      }
+      seen.add(cursor);
+      cursor = parentOf.get(cursor) ?? null;
+    }
+  }
+
+  const childGroups = new Map<number | null, number[]>();
+  for (const [id, parent] of parentOf) {
+    const list = childGroups.get(parent) ?? [];
+    list.push(id);
+    childGroups.set(parent, list);
+  }
+  const rowsByGroup = new Map<number | null, GameSection[]>();
+  for (const section of sections ?? []) {
+    const groupId = relationId(section.group_id);
+    const key = groupId !== null && byId.has(groupId) ? groupId : null;
+    const list = rowsByGroup.get(key) ?? [];
+    list.push(section);
+    rowsByGroup.set(key, list);
+  }
+
+  const itemsUnder = (parent: number | null): SectionTreeItem[] => {
+    const items: { item: SectionTreeItem; key: number; order: number }[] = [];
+    for (const childId of childGroups.get(parent) ?? []) {
+      const group = byId.get(childId);
+      if (!group) continue;
+      const children = itemsUnder(childId);
+      const rows = children.flatMap((child) => (child.kind === "row" ? [child.section] : child.rows));
+      if (rows.length === 0) continue;
+      items.push({
+        item: {
+          kind: "group",
+          id: childId,
+          title: group.title,
+          label: group.kind ?? null,
+          children,
+          rows,
+        },
+        key: Math.min(...rows.map(keyOf)),
+        order: group.sort ?? 0,
+      });
+    }
+    for (const section of rowsByGroup.get(parent) ?? []) {
+      items.push({ item: { kind: "row", section }, key: keyOf(section), order: 0 });
+    }
+    return items
+      .sort((a, b) => a.key - b.key || a.order - b.order)
+      .map((entry) => entry.item);
+  };
+
+  return itemsUnder(null);
+};
+
+export const sectionTreeRows = (items: SectionTreeItem[]): GameSection[] =>
+  items.flatMap((item) => (item.kind === "row" ? [item.section] : item.rows));
 
 const HALF_CREDIT_STATUSES = new Set(["in_progress", "on_hold"]);
 const UNFINISHED_STATUSES = new Set(["not_started", "plan_to_play", "in_progress", "on_hold", "did_not_finish"]);
