@@ -1,5 +1,8 @@
 # Changelog
 
+## [1.0.345] - 2026-12-25
+- Game pages: restored the active highlight and row styling for quests rendered inside nested section groups.
+
 ## [1.0.344] - 2026-12-25
 - Game pages: completed quests no longer appear in the Active section filter. A database trigger clears `is_active` for completed rows, with a check constraint enforcing the invariant.
 

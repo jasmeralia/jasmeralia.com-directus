@@ -120,3 +120,14 @@ const renderSuffix = (section: GameSection) => {
     })}
   </ol>
 ))}
+
+<style>
+  .sections-list{margin-bottom:0;}
+  .sections-list li{padding:.2rem .5rem;border-left:2px solid transparent;}
+  .sections-list .current-section{color:#8c58ff;border-left-color:#8c58ff;font-weight:700;}
+  .sections-list .section-completed{opacity:.6;text-decoration:line-through;}
+  .quest-list li{list-style:disc;margin-left:1.1rem;padding:.15rem .5rem;}
+  .quest-list .quest-completed{opacity:.6;text-decoration:line-through;}
+  .quest-list .is-ending{color:#8c58ff;font-weight:700;text-decoration:none;}
+  .quest-ending-badge,.quest-active-badge{margin-left:.4rem;font-size:.75rem;opacity:.85;text-decoration:none;}
+</style>
