@@ -1,5 +1,8 @@
 # Changelog
 
+## [1.0.344] - 2026-12-25
+- Game pages: completed quests no longer appear in the Active section filter. A database trigger clears `is_active` for completed rows, with a check constraint enforcing the invariant.
+
 ## [1.0.343] - 2026-12-25
 - Game pages: sections can now be nested into groups (for example Act -> Chapter -> Mission) through the new `game_section_groups` collection. Games without groups keep the flat category labels. Section row filters count each row once, even when groups are nested.
 
