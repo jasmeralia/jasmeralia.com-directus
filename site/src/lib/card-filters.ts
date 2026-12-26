@@ -95,6 +95,14 @@ const MISC_OPTIONS: FilterOption[] = ([
 ] as const).flatMap(([key, name, values]) =>
   values.map(([value, label]) => ({ value: `${key}:${value}`, label: `${name}: ${label}` })));
 
+const withNegativeOptions = (options: FilterOption[]): FilterOption[] => [
+  ...options,
+  ...options.map(({ value, label }) => ({
+    value: `not:${value}`,
+    label: `${label.slice(0, label.indexOf(": "))} != ${label.slice(label.indexOf(": ") + 2)}`,
+  })),
+];
+
 const DESCENDING_BY_DEFAULT: Record<SortKey, boolean> = {
   title: false,
   year: true,
@@ -132,6 +140,7 @@ export const cardMatches = (card: CardData, state: CardState): boolean => {
       const group = PLAY_STATUS_GROUPS.find(({ value }) => value === selected);
       return Boolean(group && card.p && group.statuses.some((status) => status === card.p));
     }
+    if (selected?.startsWith("not:")) return !VALUES[key](card).includes(selected.slice(4));
     return !selected || VALUES[key](card).includes(selected);
   });
 };
@@ -172,14 +181,13 @@ export const filterOptions = (cards: CardData[], labels: CardLabels): FilterDefi
     anyLabel: string,
     prefix: string,
     labelOf: (value: string) => string,
-  ): FilterDefinition => ({
-    key,
-    anyLabel,
-    options: distinct(cards.flatMap(VALUES[key]))
+  ): FilterDefinition => {
+    const options = distinct(cards.flatMap(VALUES[key]))
       .map((value) => ({ value, name: labelOf(value) }))
       .sort((a, b) => compareLabels(a.name, b.name))
-      .map(({ value, name }) => ({ value, label: `${prefix}: ${name}` })),
-  });
+      .map(({ value, name }) => ({ value, label: `${prefix}: ${name}` }));
+    return { key, anyLabel, options: withNegativeOptions(options) };
+  };
 
   const playValues = distinct(cards.flatMap(VALUES.play));
   const playOptions = [
@@ -188,22 +196,25 @@ export const filterOptions = (cards: CardData[], labels: CardLabels): FilterDefi
       .filter(({ statuses }) => statuses.some((status) => playValues.includes(status)))
       .map(({ value, label }) => ({ value, label: `Play: ${label}` })),
   ].sort((a, b) => compareLabels(a.label, b.label));
+  const negativePlayOptions = playValues
+    .map((value) => ({ value: `not:${value}`, label: `Play != ${labels.play[value] ?? value}` }))
+    .sort((a, b) => compareLabels(a.label, b.label));
 
   return [
     present("genre", "Genre", "Genre", (value) => labels.genre[value] ?? value),
-    { key: "play", anyLabel: "Play status", options: playOptions },
+    { key: "play", anyLabel: "Play status", options: [...playOptions, ...negativePlayOptions] },
     present("status", "Game status", "Game", (value) => labels.status[value] ?? value),
     present("engine", "Engine", "Engine", (value) => value),
     present("platform", "Platform", "Platform", (value) => PLATFORM_LABELS[value] ?? value),
     {
       key: "tier",
       anyLabel: "Tier",
-      options: TIER_VALUES.map((value) => ({
+      options: withNegativeOptions(TIER_VALUES.map((value) => ({
         value,
         label: `Tier: ${value === "unrated" ? "Unrated" : value}`,
-      })),
+      }))),
     },
-    { key: "misc", anyLabel: "Misc", options: MISC_OPTIONS },
+    { key: "misc", anyLabel: "Misc", options: withNegativeOptions(MISC_OPTIONS) },
   ];
 };
 
