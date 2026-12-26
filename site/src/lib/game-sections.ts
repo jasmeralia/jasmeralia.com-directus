@@ -4,7 +4,6 @@ export type GameSection = {
   sort?: number | null;
   title: string;
   render_count?: number | null;
-  category?: string | null;
   completed?: boolean | null;
   is_ending?: boolean | null;
   is_active?: boolean | null;
@@ -75,11 +74,6 @@ export const directGameSectionsByPosition = (
     .slice()
     .sort((a, b) => (a.sort ?? a.number) - (b.sort ?? b.number));
 
-export type SectionCategoryGroup = {
-  category: string | null;
-  sections: GameSection[];
-};
-
 type SectionCompletionEntry = {
   current_section?: number | null;
   current_render?: number | null;
@@ -138,22 +132,6 @@ export const sectionRenderProgressPercent = (section: GameSection, currentSectio
     && Number.isInteger(section.render_count) && (section.render_count ?? 0) > 0
     ? Math.min(100, Math.round(((currentRender ?? 0) / (section.render_count ?? 1)) * 100))
     : null;
-
-export const groupSectionsByCategory = (
-  sections: GameSection[],
-): SectionCategoryGroup[] => {
-  const groups: SectionCategoryGroup[] = [];
-  for (const section of sections) {
-    const category = section.category ?? null;
-    const last = groups[groups.length - 1];
-    if (last && last.category === category) {
-      last.sections.push(section);
-    } else {
-      groups.push({ category, sections: [section] });
-    }
-  }
-  return groups;
-};
 
 // A node in a nested section group (Act -> Chapter -> Mission, ...). Groups
 // form an adjacency list (`parent_id`), so depth is not limited by the schema.

@@ -4,7 +4,6 @@ import {
   buildSectionTree,
   directGameSections,
   directGameSectionsByPosition,
-  groupSectionsByCategory,
   hasReachedFinalSectionEnd,
   isSectionCategoryComplete,
   isSectionComplete,
@@ -56,11 +55,11 @@ describe("game section helpers", () => {
 
   it("orders by sort (falling back to number) instead of number, and excludes bundle members", () => {
     const sections: GameSection[] = [
-      { number: 2, sort: 5, title: "Rae 2", category: "Rae" },
-      { number: 1, sort: 1, title: "Main 1", category: "Main" },
-      { number: 1, sort: 4, title: "Rae 1", category: "Rae" },
+      { number: 2, sort: 5, title: "Rae 2" },
+      { number: 1, sort: 1, title: "Main 1" },
+      { number: 1, sort: 4, title: "Rae 1" },
       { number: 3, sort: null, title: "No sort, falls back to number" },
-      { number: 1, sort: 2, title: "Bundled", bundle_member_id: 9, category: "Main" },
+      { number: 1, sort: 2, title: "Bundled", bundle_member_id: 9 },
     ];
 
     expect(directGameSectionsByPosition(sections).map(({ title }) => title)).toEqual([
@@ -112,7 +111,7 @@ describe("game section helpers", () => {
     )).toBe(true);
   });
 
-  it("requires every nonlinear row to be completed before its category is complete", () => {
+  it("requires every nonlinear row to be completed before its group is complete", () => {
     const entry = { player_status: "completed", section_style: "nonlinear" };
     const complete = [
       { number: 1, title: "One", completed: true },
@@ -125,7 +124,7 @@ describe("game section helpers", () => {
     expect(isSectionCategoryComplete([], entry)).toBe(false);
   });
 
-  it("calculates category completion from factual nonlinear row flags", () => {
+  it("calculates group completion from factual nonlinear row flags", () => {
     expect(sectionCategoryCompletionPercent([
       { number: 1, title: "Done", completed: true },
       { number: 2, title: "Open", completed: false },
@@ -135,7 +134,7 @@ describe("game section helpers", () => {
     expect(sectionCategoryCompletionPercent([])).toBe(0);
   });
 
-  it("weights category progress by renders and includes the active linear section", () => {
+  it("weights group progress by renders and includes the active linear section", () => {
     const sections: GameSection[] = [
       { number: 1, title: "Done", completed: true, render_count: 100 },
       { number: 2, title: "Active", render_count: 300 },
@@ -506,9 +505,9 @@ describe("sectionProgressSummary", () => {
       section_noun: "Quest",
       current_section: null,
       sections: [
-        { number: 1, title: "One", category: "Main", completed: true },
-        { number: 2, title: "Two", category: "Main", completed: false },
-        { number: 1, title: "Three", category: "Side", completed: true },
+        { number: 1, title: "One", completed: true },
+        { number: 2, title: "Two", completed: false },
+        { number: 1, title: "Three", completed: true },
       ],
     })).toEqual({
       label: "2/3 Quests (67%)",
@@ -620,9 +619,9 @@ describe("sectionProgressSummary", () => {
       section_noun: "Quest",
       current_section: null,
       sections: [
-        { number: 1, title: "One", category: "Main", completed: true, is_active: false },
-        { number: 2, title: "Two", category: "Main", completed: false, is_active: true },
-        { number: 1, title: "Three", category: "Side", completed: false, is_active: true },
+        { number: 1, title: "One", completed: true, is_active: false },
+        { number: 2, title: "Two", completed: false, is_active: true },
+        { number: 1, title: "Three", completed: false, is_active: true },
       ],
     })).toEqual({
       label: "1/3 Quests (33%)",
@@ -692,27 +691,6 @@ describe("questProgressPercent", () => {
 
   it("returns 0 for a zero total", () => {
     expect(questProgressPercent(0, 0, "in_progress")).toBe(0);
-  });
-});
-
-describe("groupSectionsByCategory", () => {
-  it("groups consecutive same-category sections and preserves order", () => {
-    const sections: GameSection[] = [
-      { number: 1, title: "Main 1", category: "Main Story" },
-      { number: 2, title: "Main 2", category: "Main Story" },
-      { number: 1, title: "Rae 1", category: "Rae" },
-      { number: 1, title: "Flat", category: null },
-    ];
-
-    expect(groupSectionsByCategory(sections)).toEqual([
-      { category: "Main Story", sections: [sections[0], sections[1]] },
-      { category: "Rae", sections: [sections[2]] },
-      { category: null, sections: [sections[3]] },
-    ]);
-  });
-
-  it("returns an empty array for an empty input", () => {
-    expect(groupSectionsByCategory([])).toEqual([]);
   });
 });
 
