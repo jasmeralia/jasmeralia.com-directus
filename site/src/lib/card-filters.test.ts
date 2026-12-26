@@ -24,7 +24,7 @@ const labels = {
 };
 
 describe("cardMatches", () => {
-  const game = card({ t: "Dark House", g: ["avn", "horror"], p: "completed", r: ["S", "B"], m: ["rating:nsfw", "cover:present"] });
+  const game = card({ t: "Dark House", g: ["avn", "horror"], p: "completed", s: "released", r: ["S", "B"], m: ["rating:nsfw", "cover:present"] });
 
   it("matches the title case-insensitively and ignores surrounding spaces", () => {
     expect(cardMatches(game, { ...defaultCardState("title"), q: "  dark " })).toBe(true);
@@ -37,6 +37,14 @@ describe("cardMatches", () => {
     expect(cardMatches(game, { ...state, filters: { genre: "horror", tier: "A" } })).toBe(false);
     expect(cardMatches(game, { ...state, filters: { misc: "rating:nsfw", play: "completed" } })).toBe(true);
     expect(cardMatches(game, { ...state, filters: { misc: "rating:sfw" } })).toBe(false);
+  });
+
+  it("matches negative dropdown values when the selected value is absent", () => {
+    const state = defaultCardState("title");
+    expect(cardMatches(game, { ...state, filters: { genre: "not:avn" } })).toBe(false);
+    expect(cardMatches(game, { ...state, filters: { genre: "not:mystery" } })).toBe(true);
+    expect(cardMatches(game, { ...state, filters: { status: "not:released" } })).toBe(false);
+    expect(cardMatches(card({ s: "abandoned" }), { ...state, filters: { status: "not:released" } })).toBe(true);
   });
 
   it("treats a card with no tier rating as unrated", () => {
@@ -113,10 +121,15 @@ describe("filterOptions", () => {
     expect(options.map((entry) => entry.key)).toEqual(
       ["genre", "play", "status", "engine", "platform", "tier", "misc"],
     );
-    expect(values("genre")).toEqual(["avn", "horror", "mystery"]);
-    expect(values("engine")).toEqual(["Daz 3D", "Unity"]);
-    expect(values("platform")).toEqual(["steam", "unknown"]);
-    expect(values("tier")).toEqual(["S", "A", "B", "C", "D", "E", "F", "U", "unrated"]);
+    expect(values("genre")).toEqual([
+      "avn", "horror", "mystery", "not:avn", "not:horror", "not:mystery",
+    ]);
+    expect(values("engine")).toEqual(["Daz 3D", "Unity", "not:Daz 3D", "not:Unity"]);
+    expect(values("platform")).toEqual(["steam", "unknown", "not:steam", "not:unknown"]);
+    expect(values("tier").slice(0, 9)).toEqual(["S", "A", "B", "C", "D", "E", "F", "U", "unrated"]);
+    expect(values("tier").slice(9)).toEqual([
+      "not:S", "not:A", "not:B", "not:C", "not:D", "not:E", "not:F", "not:U", "not:unrated",
+    ]);
     expect(values("misc")).toContain("sections:yes");
     expect(values("misc")).toContain("walkthrough:no");
   });
@@ -125,7 +138,12 @@ describe("filterOptions", () => {
     const [genre, play] = options;
     expect(genre.anyLabel).toBe("Genre");
     expect(genre.options[0]).toEqual({ value: "avn", label: "Genre: AVN" });
-    expect(genre.options.at(-1)).toEqual({ value: "mystery", label: "Genre: mystery" });
+    expect(genre.options[2]).toEqual({ value: "mystery", label: "Genre: mystery" });
+    expect(genre.options.slice(3)).toEqual([
+      { value: "not:avn", label: "Genre != AVN" },
+      { value: "not:horror", label: "Genre != Horror" },
+      { value: "not:mystery", label: "Genre != mystery" },
+    ]);
     expect(play.anyLabel).toBe("Play status");
     expect(play.options[0].label).toBe("Play: Completed");
     expect(play.options.map((option) => option.value)).toContain("group:currently_complete");
