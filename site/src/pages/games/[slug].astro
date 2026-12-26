@@ -6,7 +6,7 @@ import { artFields, artTabFields, buildArtTab, coverImage } from "../../lib/game
 import { downloadLinks, otherLinks, otherLinkText, walkthroughLinks, walkthroughTextNotes, getLinkMeta, steamDbAppUrl } from "../../lib/download-link";
 import { buildGameHistory } from "../../lib/game-history";
 import { effectiveSectionStyle, orderedBundleMembers, shouldShowParentWaitingProgress, type GameBundleMember } from "../../lib/game-bundles";
-import { buildSectionTree, directGameSections, directGameSectionsByPosition, groupSectionsByCategory, isSectionCategoryComplete, isSectionComplete, orderedSections, pluralizeNoun, sectionCategoryCompletionPercent, sectionNoun, sectionProgressSummary, sectionRenderCountLabel, sectionRenderProgressPercent, type GameSection } from "../../lib/game-sections";
+import { buildSectionTree, directGameSections, directGameSectionsByPosition, isSectionCategoryComplete, isSectionComplete, orderedSections, pluralizeNoun, sectionCategoryCompletionPercent, sectionNoun, sectionProgressSummary, sectionRenderCountLabel, sectionRenderProgressPercent, type GameSection } from "../../lib/game-sections";
 import { fetchActivity, fetchRevisions } from "../../lib/changelog";
 import { relationId, type SectionParent } from "../../lib/section-events";
 import { compareLabels } from "../../lib/list-format";
@@ -76,7 +76,6 @@ export async function getStaticPaths() {
     'sections.sort',
     'sections.title',
     'sections.render_count',
-    'sections.category',
     'sections.completed',
     'sections.is_ending',
     'sections.is_active',
@@ -118,7 +117,6 @@ export async function getStaticPaths() {
     'bundle_members.sections.number',
     'bundle_members.sections.title',
     'bundle_members.sections.render_count',
-    'bundle_members.sections.category',
     'bundle_members.sections.completed',
     'bundle_members.sections.group_id',
     'bundle_members.source_game_id.id',
@@ -354,11 +352,7 @@ const current = game.current_section ?? null;
 const sectionStyle = effectiveSectionStyle(game);
 const isNonlinear = game.section_style === "nonlinear";
 const displaySections = isNonlinear ? directGameSectionsByPosition(game.sections) : sections;
-const sectionGroups = isNonlinear ? groupSectionsByCategory(displaySections) : [];
-const linearHasCategories = !isNonlinear && sections.some((section) => section.category);
-const linearSectionGroups = linearHasCategories ? groupSectionsByCategory(sections) : [];
-// Nested groups (game_section_groups) take over from the flat `category` labels
-// when a game has any. Nonlinear games order rows by `sort`, linear by `number`.
+// Nonlinear games order rows by `sort`, linear games by `number`.
 const directSectionGroups = (game.section_groups ?? []).filter(
   (group) => relationId(group.bundle_member_id) === null,
 );
@@ -876,8 +870,6 @@ const coverStackStyle = [
               const memberCover = fileUrl(member.cover_image ?? coverImage(source));
               const memberReleaseYear = member.release_year ?? source?.release_year ?? null;
               const memberSections = orderedSections(member.sections);
-              const memberSectionGroups = groupSectionsByCategory(memberSections);
-              const memberHasCategories = memberSections.some((section) => Boolean(section.category));
               const memberGroups = (game.section_groups ?? []).filter(
                 (group) => relationId(group.bundle_member_id) === member.id,
               );
@@ -942,32 +934,6 @@ const coverStackStyle = [
                       <summary>Section data ({memberSections.length} {pluralizeNoun(memberNoun)})</summary>
                       {memberTree ? (
                         <SectionTree items={memberTree} mode="linear" entry={member} current={memberCurrent} currentRender={member.current_render} showRenderCount={memberHasVisualNovelGenre} />
-                      ) : memberHasCategories ? (
-                        memberSectionGroups.map((group) => (
-                          <div class="quest-category">
-                            {group.category ? (
-                              <h4 class="quest-category-title">
-                                {group.category}
-                                {isSectionCategoryComplete(group.sections, member) ? (
-                                  <span class="category-complete">Complete</span>
-                                ) : <span class="category-progress">{sectionCategoryCompletionPercent(group.sections, member)}%</span>}
-                              </h4>
-                            ) : null}
-                            <ol class="sections-list">
-                              {group.sections.map((section) => (
-                                <li
-                                  class:list={{
-                                    "current-section": section.number === memberCurrent && !isSectionComplete(section, member),
-                                    "section-completed": isSectionComplete(section, member),
-                                  }}
-                                  aria-current={section.number === memberCurrent && !isSectionComplete(section, member) ? "step" : undefined}
-                                >
-                                  {section.title}{sectionRenderCountLabel(section, memberHasVisualNovelGenre) ? <span class="section-render-count"> {sectionRenderCountLabel(section, memberHasVisualNovelGenre)}</span> : null}{sectionRenderProgressPercent(section, memberCurrent, member.current_render) !== null ? <span class="section-render-count"> ({sectionRenderProgressPercent(section, memberCurrent, member.current_render)}%)</span> : null}
-                                </li>
-                              ))}
-                            </ol>
-                          </div>
-                        ))
                       ) : (
                         <ol class="sections-list">
                           {memberSections.map((section) => (
@@ -1012,15 +978,15 @@ const coverStackStyle = [
             ) : null}
             {sectionTree ? (
               <SectionTree items={sectionTree} mode="nonlinear" entry={game} current={current} currentRender={game.current_render} />
-            ) : sectionGroups.map((group) => (
+            ) : displaySections.length > 0 ? (
               <CollapsibleGroup
-                title={group.category ?? "Ungrouped"}
-                complete={isSectionCategoryComplete(group.sections, game)}
-                meta={`${sectionCategoryCompletionPercent(group.sections, game)}%`}
+                title="Quests"
+                complete={isSectionCategoryComplete(displaySections, game)}
+                meta={`${sectionCategoryCompletionPercent(displaySections, game)}%`}
                 data-section-group
               >
                 <ul class="sections-list quest-list">
-                  {group.sections.map((section) => (
+                  {displaySections.map((section) => (
                     <li
                       class:list={{
                         "quest-completed": isSectionComplete(section, game),
@@ -1038,7 +1004,7 @@ const coverStackStyle = [
                   ))}
                 </ul>
               </CollapsibleGroup>
-            ))}
+            ) : null}
           </div>
         ) : null
       ) : sections.length > 0 || shouldShowParentWaitingProgress(game.player_status, bundleMembers) ? (
@@ -1051,32 +1017,6 @@ const coverStackStyle = [
           )}
           {sectionTree ? (
             <SectionTree items={sectionTree} mode="linear" entry={game} current={current} currentRender={game.current_render} showRenderCount={gameHasVisualNovelGenre} />
-          ) : linearHasCategories ? (
-            linearSectionGroups.map((group) => (
-              <div class="quest-category">
-                {group.category ? (
-                  <h4 class="quest-category-title">
-                    {group.category}
-                    {isSectionCategoryComplete(group.sections, game) ? (
-                      <span class="category-complete">Complete</span>
-                    ) : <span class="category-progress">{sectionCategoryCompletionPercent(group.sections, game)}%</span>}
-                  </h4>
-                ) : null}
-                <ol class="sections-list">
-                  {group.sections.map((section) => (
-                    <li
-                      class:list={{
-                        "current-section": section.number === current && !isSectionComplete(section, game),
-                        "section-completed": isSectionComplete(section, game),
-                      }}
-                      aria-current={section.number === current && !isSectionComplete(section, game) ? "step" : undefined}
-                    >
-                      {section.title}{sectionRenderCountLabel(section, gameHasVisualNovelGenre) ? <span class="section-render-count"> {sectionRenderCountLabel(section, gameHasVisualNovelGenre)}</span> : null}{sectionRenderProgressPercent(section, current, game.current_render) !== null ? <span class="section-render-count"> ({sectionRenderProgressPercent(section, current, game.current_render)}%)</span> : null}
-                    </li>
-                  ))}
-                </ol>
-              </div>
-            ))
           ) : (
             <ol class="sections-list">
               {sections.map((section) => (

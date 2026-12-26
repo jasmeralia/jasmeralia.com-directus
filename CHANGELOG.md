@@ -1,5 +1,8 @@
 # Changelog
 
+## [1.0.346] - 2026-12-26
+- Game pages: removed the retired flat section-category fallback. Section grouping now comes only from `game_section_groups` and each row's `group_id`.
+
 ## [1.0.345] - 2026-12-25
 - Game pages: restored the active highlight and row styling for quests rendered inside nested section groups.
 
