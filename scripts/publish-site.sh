@@ -57,11 +57,7 @@ fi
 
 echo "==> Pulling on TrueNAS..."
 # shellcheck disable=SC2029 # TRUENAS_REPO is a fixed script constant, not user input; client-side expansion is intended.
-if ! ssh "$TRUENAS" "git -C $TRUENAS_REPO pull" 2>&1; then
-  echo "    Retrying after cleaning untracked files..."
-  # shellcheck disable=SC2029 # same rationale as above.
-  ssh "$TRUENAS" "git -C $TRUENAS_REPO clean -f .serena/ && git -C $TRUENAS_REPO pull"
-fi
+ssh "$TRUENAS" "git -C $TRUENAS_REPO pull"
 
 echo "==> Triggering rebuild..."
 TOKEN="$(python3 -c "import json; d=json.load(open('$MCP_JSON')); print(d['mcpServers']['directus']['env']['DIRECTUS_TOKEN'])")"

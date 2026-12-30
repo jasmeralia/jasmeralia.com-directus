@@ -119,7 +119,6 @@ scripts/publish-site.sh --title "fix: something" [--body "PR body"] [--no-build]
 - `--title` is required; `--body` defaults to empty.
 - `--no-build` skips the legacy TrueNAS pre-pull and rebuild trigger - use this for changes that don't affect the built site (e.g. script-only changes in `../jasmeralia.com-mcp-scripts/mcp/scripts/`).
 - Reads `DIRECTUS_TOKEN` from `.mcp.json` for the rebuild trigger.
-- Retains a legacy retry that cleans `.serena/` if its redundant TrueNAS pre-pull encounters untracked files.
 - Must be run from a feature branch; exits with an error if already on `master`.
 
 ## Updating site source on TrueNAS
